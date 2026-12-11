@@ -1,9 +1,13 @@
-"""AI features: summary, 360° perspective analysis, audio briefings, article Q&A.
+"""AI features, designed around free-tier quotas.
 
-Every feature tries Gemini first. If no key is configured, or the call fails,
-it falls back to a lightweight offline heuristic so the app keeps working in
-demo mode. Responses carry `mode`: "ai", "demo" (no key) or "fallback"
-(key set but the call failed) so the UI can label them honestly.
+- analyze(): ONE model call returns everything the 360° panel needs
+  (summary bullets, clickbait rating, tone, other side, missing context).
+- ask(): one call per question for the "Ask the Article" drawer.
+Commute audio needs no AI at all (it reads summaries already on the page).
+
+Each feature falls back to an offline heuristic when no key is configured
+or the providers fail. Responses carry `mode` ("ai" | "demo" | "fallback")
+so the UI labels results honestly.
 """
 import logging
 import re
@@ -11,25 +15,22 @@ from collections import OrderedDict
 
 from . import llm
 from .extract import build_context
+from .http import Deadline
 
 log = logging.getLogger(__name__)
 
 TONES = ["Objective", "Opinionated", "Sensationalist", "Mixed"]
+LEVELS = ["Low", "Medium", "High"]
 
-_result_cache = OrderedDict()
-_CACHE_SIZE = 256
+_cache = OrderedDict()
+_CACHE_SIZE = 300
 
 
-def _cached(key, fn):
-    if key in _result_cache:
-        _result_cache.move_to_end(key)
-        return _result_cache[key]
-    value = fn()
-    if value.get("mode") == "ai":  # only cache real model output
-        _result_cache[key] = value
-        if len(_result_cache) > _CACHE_SIZE:
-            _result_cache.popitem(last=False)
-    return value
+def _remember(key, value):
+    _cache[key] = value
+    _cache.move_to_end(key)
+    if len(_cache) > _CACHE_SIZE:
+        _cache.popitem(last=False)
 
 
 def _mode_for_failure():
@@ -41,239 +42,140 @@ def _sentences(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“])", text) if len(s.strip()) > 20]
 
 
-def _words(text, limit):
-    words = (text or "").split()
-    out = " ".join(words[:limit])
-    return out if len(words) <= limit else out.rstrip(",;:") + "…"
-
-
 # --------------------------------------------------------------------------
-# Summary
+# Analyze: one call, everything at once
 # --------------------------------------------------------------------------
-SUMMARY_SYSTEM = (
-    "You are a precise news editor. Summarise the article in 3 to 4 short sentences "
-    "using only facts present in the provided text. No preamble, no opinions, no invented details."
-)
+ANALYZE_SYSTEM = """You are a concise news editor and media-literacy analyst. Read the article and return ONE JSON object, nothing else, with exactly these keys:
 
+{
+  "summary": ["3 bullets, each one sentence, max 25 words, facts from the text only"],
+  "clickbait": "Low" | "Medium" | "High",
+  "clickbait_reason": "one sentence on why, referring to the headline and framing",
+  "signals": ["up to 4 short phrases quoted from the headline/text that drove the clickbait or tone call"],
+  "tone": "Objective" | "Opinionated" | "Sensationalist" | "Mixed",
+  "framing": "one or two sentences on how the story is framed",
+  "other_side": ["2-3 bullets: what credible people who see this differently would argue, or which stakeholders are missing"],
+  "missing_context": ["1-3 bullets: background a reader needs to judge the story"],
+  "confidence": 0-100
+}
 
-def summarize(article):
-    def run():
-        context, full = build_context(article)
-        try:
-            text = llm.generate_text(SUMMARY_SYSTEM, [("user", context)])
-            return {"summary": text, "mode": "ai", "full_text": full}
-        except llm.LLMError as exc:
-            log.info("summary fallback: %s", exc)
-            base = " ".join(_sentences(f"{article.get('description') or ''} {article.get('content') or ''}")[:3])
-            return {
-                "summary": base or article.get("title", ""),
-                "mode": _mode_for_failure(),
-                "full_text": full,
-            }
+Rules:
+- Clickbait = how much the headline exaggerates, withholds or emotionally baits compared with what the text supports. Low means the headline states the news plainly.
+- Be even-handed across political perspectives. Describe other views fairly; never invent quotes, names, numbers or events.
+- If the text is too short to judge, say so in "framing" and lower "confidence"."""
 
-    return _cached(("summary", article.get("url")), run)
-
-
-# --------------------------------------------------------------------------
-# 360° View
-# --------------------------------------------------------------------------
-ANALYZE_SYSTEM = """You are a media-literacy analyst. Assess HOW a news article frames its story, not whether you agree with it.
-
-Classify tone as exactly one of:
-- Objective: neutral verbs, attributed claims, multiple sources, little loaded language.
-- Opinionated: argues a position, evaluative adjectives, prescriptive language ("should", "must").
-- Sensationalist: exaggeration, alarm or outrage words, clickbait framing, emotional hooks.
-- Mixed: clear elements of more than one of the above.
-
-Then give balance:
-- other_side: 2-3 bullets on what credible people who see this story differently would argue, or which stakeholders' views are absent. Describe positions fairly; do not invent specific quotes, names or statistics.
-- missing_context: 1-3 bullets on background a reader would need to judge the story (history, scale, base rates, what is still unknown).
-
-Be even-handed across political perspectives. If the text is too short to judge, say so in `framing` and lower confidence."""
-
-ANALYZE_SCHEMA = {
+ANALYZE_SCHEMA = {  # used by Gemini; Groq relies on the JSON shape in the prompt
     "type": "OBJECT",
     "properties": {
+        "summary": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "clickbait": {"type": "STRING", "enum": LEVELS},
+        "clickbait_reason": {"type": "STRING"},
+        "signals": {"type": "ARRAY", "items": {"type": "STRING"}},
         "tone": {"type": "STRING", "enum": TONES},
-        "confidence": {"type": "INTEGER", "description": "0-100"},
-        "framing": {"type": "STRING", "description": "One or two sentences on how the story is framed."},
-        "signals": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Up to 4 short phrases from the text that drove the tone call."},
+        "framing": {"type": "STRING"},
         "other_side": {"type": "ARRAY", "items": {"type": "STRING"}},
         "missing_context": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "confidence": {"type": "INTEGER"},
     },
-    "required": ["tone", "confidence", "framing", "signals", "other_side", "missing_context"],
+    "required": ["summary", "clickbait", "clickbait_reason", "signals", "tone", "framing",
+                 "other_side", "missing_context", "confidence"],
 }
 
-SENSATIONAL = {
-    "shocking", "shock", "slams", "slammed", "destroys", "chaos", "bombshell", "explosive", "outrage",
-    "horrifying", "insane", "unbelievable", "meltdown", "disaster", "catastrophic", "terrifying", "stunning",
-    "brutal", "epic", "jaw-dropping", "furious", "panic", "crisis", "war on", "you won't believe",
-}
-OPINION = {
-    "should", "must", "need to", "clearly", "obviously", "disgrace", "shameful", "unfortunately",
-    "fortunately", "we believe", "i think", "in my view", "it's time", "ought", "failed", "brilliant",
-    "best", "worst", "ridiculous", "absurd",
-}
-ATTRIBUTION = {"said", "according to", "reported", "told", "stated", "announced", "data", "study", "percent"}
-
-
-def _count(text, lexicon):
-    hits = []
-    for term in lexicon:
-        if re.search(rf"\b{re.escape(term)}\b", text):
-            hits.append(term)
-    return hits
+BAIT_PATTERNS = [
+    r"you won'?t believe", r"\bshocking\b", r"\bstunning\b", r"\bjaw[- ]dropping\b", r"\bmind[- ]blowing\b",
+    r"\bthis is why\b", r"\bhere'?s why\b", r"\bwhat happened next\b", r"\bthe truth about\b",
+    r"\bsecret\b", r"\bslams?\b", r"\bdestroys?\b", r"\bbombshell\b", r"\bexplosive\b", r"\bchaos\b",
+    r"\boutrage\b", r"\binsane\b", r"\bunbelievable\b", r"^\d+\s+(things|ways|reasons|signs)\b",
+]
+OPINION = [r"\bshould\b", r"\bmust\b", r"\bclearly\b", r"\bobviously\b", r"\bdisgrace", r"\bshameful\b",
+           r"\bridiculous\b", r"\babsurd\b", r"\bin my view\b", r"\bit'?s time\b", r"\bopinion\b", r"\bcomment\b"]
 
 
 def heuristic_analysis(article):
-    raw = f"{article.get('title') or ''}. {article.get('description') or ''} {article.get('content') or ''}"
-    text = raw.lower()
-    sens = _count(text, SENSATIONAL)
-    opin = _count(text, OPINION)
-    attr = _count(text, ATTRIBUTION)
-    sens_score = len(sens) * 2 + raw.count("!") + len(re.findall(r"\b[A-Z]{4,}\b", article.get("title") or ""))
-    opin_score = len(opin) * 1.5
-    if sens_score >= 3 and opin_score >= 3:
+    title = article.get("title") or ""
+    desc = article.get("description") or ""
+    body = f"{desc} {(article.get('content') or '').split('[+')[0]}"
+    low_title, low_all = title.lower(), f"{title} {body}".lower()
+
+    bait_hits = [m.group(0) for m in (re.search(p, low_title) for p in BAIT_PATTERNS) if m]
+    bait = len(bait_hits) * 2 + title.count("!") + (title.strip().endswith("?")) \
+        + len(re.findall(r"\b[A-Z]{4,}\b", title))
+    opinion_hits = [p for p in OPINION if re.search(p, low_all)]
+    clickbait = "High" if bait >= 4 else "Medium" if bait >= 2 else "Low"
+    if bait >= 3 and opinion_hits:
         tone = "Mixed"
-    elif sens_score >= 3:
+    elif bait >= 3:
         tone = "Sensationalist"
-    elif opin_score >= 3:
+    elif len(opinion_hits) >= 2:
         tone = "Opinionated"
     else:
         tone = "Objective"
-    title = article.get("title") or "this story"
+
+    sents = _sentences(body) or ([desc] if desc else [title])
+    signals = bait_hits[:4]
     return {
-        "tone": tone,
-        "confidence": 35,
-        "framing": (
-            "Quick lexical scan of the headline and standfirst only (AI analysis is offline). "
-            f"Found {len(sens)} alarm word(s), {len(opin)} opinion marker(s) and {len(attr)} attribution cue(s)."
+        "summary": sents[:3],
+        "clickbait": clickbait,
+        "clickbait_reason": (
+            "Headline-only keyword check (AI is offline): "
+            + ("no bait patterns found." if not bait else f"{bait} bait signal(s) such as questions, caps or hype words.")
         ),
-        "signals": (sens + opin)[:4],
+        "signals": signals,
+        "tone": tone,
+        "framing": "Quick offline scan of the headline and summary; connect an AI key for a full reading of the article.",
         "other_side": [
-            f"Who benefits from the outcome described in “{_words(title, 12)}”, and who bears the cost?",
-            "Would people directly affected, or those holding the opposite policy view, describe the same facts differently?",
+            f"Who benefits from the outcome described in “{' '.join(title.split()[:12])}”, and who bears the cost?",
+            "Would people directly affected, or those holding the opposite view, describe the same facts differently?",
         ],
         "missing_context": [
             "How big is this compared with previous years or similar events?",
             "Which claims are attributed to named, checkable sources?",
         ],
+        "confidence": 30,
     }
 
 
 def _clean_analysis(data):
-    tone = data.get("tone") if data.get("tone") in TONES else "Mixed"
-    try:
-        conf = max(0, min(100, int(data.get("confidence", 50))))
-    except (TypeError, ValueError):
-        conf = 50
-
-    def lst(key, n):
+    def lst(key, n, max_len=320):
         items = data.get(key) or []
-        return [str(i).strip() for i in items if str(i).strip()][:n]
+        if isinstance(items, str):
+            items = [items]
+        return [str(i).strip()[:max_len] for i in items if str(i).strip()][:n]
 
+    try:
+        conf = max(0, min(100, int(data.get("confidence", 60))))
+    except (TypeError, ValueError):
+        conf = 60
+    bait = str(data.get("clickbait") or "").capitalize()
     return {
-        "tone": tone,
-        "confidence": conf,
-        "framing": str(data.get("framing") or "").strip(),
-        "signals": lst("signals", 4),
+        "summary": lst("summary", 3),
+        "clickbait": bait if bait in LEVELS else "Medium",
+        "clickbait_reason": str(data.get("clickbait_reason") or "").strip()[:400],
+        "signals": lst("signals", 4, 80),
+        "tone": data.get("tone") if data.get("tone") in TONES else "Mixed",
+        "framing": str(data.get("framing") or "").strip()[:500],
         "other_side": lst("other_side", 3),
         "missing_context": lst("missing_context", 3),
+        "confidence": conf,
     }
 
 
 def analyze(article):
-    def run():
-        context, full = build_context(article)
-        try:
-            data = llm.generate_json(ANALYZE_SYSTEM, context, ANALYZE_SCHEMA)
-            return {**_clean_analysis(data), "mode": "ai", "full_text": full}
-        except llm.LLMError as exc:
-            log.info("analyze fallback: %s", exc)
-            return {**heuristic_analysis(article), "mode": _mode_for_failure(), "full_text": full}
-
-    return _cached(("analyze", article.get("url")), run)
-
-
-# --------------------------------------------------------------------------
-# Commute Mode briefings
-# --------------------------------------------------------------------------
-BRIEFING_SYSTEM = """You write scripts for a spoken news briefing that will be read aloud by a text-to-speech voice.
-For each story write ONE script of 60-80 words (about 30 seconds spoken):
-- Start with the source name, e.g. "From Reuters:".
-- Plain spoken English, short sentences, no lists, no URLs, no emoji, no markdown.
-- Say what happened, why it matters, and what to watch next, only from the supplied text.
-Return the scripts in the same order and with the same ids as the input."""
-
-BRIEFING_SCHEMA = {
-    "type": "OBJECT",
-    "properties": {
-        "items": {
-            "type": "ARRAY",
-            "items": {
-                "type": "OBJECT",
-                "properties": {"id": {"type": "INTEGER"}, "script": {"type": "STRING"}},
-                "required": ["id", "script"],
-            },
-        }
-    },
-    "required": ["items"],
-}
-
-
-def heuristic_script(article):
-    source = (article.get("source") or {}).get("name") or "Today's feed"
-    body = " ".join(
-        _sentences(f"{article.get('description') or ''} {(article.get('content') or '').split('[+')[0]}")[:3]
-    )
-    script = f"From {source}: {article.get('title') or ''}. {body}"
-    return _words(script, 80)
-
-
-def briefing(articles):
-    """Return a list of {url, script} in the same order as the input."""
-    out = [None] * len(articles)
-    pending = []
-    for i, art in enumerate(articles):
-        hit = _result_cache.get(("brief", art.get("url")))
-        if hit:
-            out[i] = hit
-        else:
-            pending.append(i)
-
-    mode = "ai"
-    if pending:
-        blocks = []
-        for i in pending:
-            art = articles[i]
-            blocks.append(
-                f"[id {i}] Source: {(art.get('source') or {}).get('name', '')}\n"
-                f"Headline: {art.get('title', '')}\n"
-                f"Details: {art.get('description') or ''} {(art.get('content') or '').split('[+')[0]}"
-            )
-        scripts = {}
-        try:
-            data = llm.generate_json(BRIEFING_SYSTEM, "\n\n".join(blocks), BRIEFING_SCHEMA)
-            for item in data.get("items", []):
-                try:
-                    scripts[int(item["id"])] = str(item["script"]).strip()
-                except (KeyError, TypeError, ValueError):
-                    continue
-        except llm.LLMError as exc:
-            log.info("briefing fallback: %s", exc)
-            mode = _mode_for_failure()
-
-        for i in pending:
-            art = articles[i]
-            script = scripts.get(i)
-            item_mode = "ai" if script else _mode_for_failure()
-            entry = {"url": art.get("url"), "script": script or heuristic_script(art), "mode": item_mode}
-            if item_mode == "ai":
-                _result_cache[("brief", art.get("url"))] = entry
-            elif mode == "ai":
-                mode = item_mode
-            out[i] = entry
-    return {"items": out, "mode": mode}
+    key = ("analyze", article.get("url"))
+    if key in _cache:
+        return {**_cache[key], "cached": True}
+    deadline = Deadline()
+    context, full = build_context(article, deadline)
+    try:
+        data, provider = llm.generate_json(ANALYZE_SYSTEM, context, ANALYZE_SCHEMA, deadline)
+        result = {**_clean_analysis(data), "mode": "ai", "provider": provider, "full_text": full}
+        if not result["summary"]:
+            raise llm.LLMError("empty summary")
+        _remember(key, result)
+        return result
+    except llm.LLMError as exc:
+        log.info("analyze fallback: %s", exc)
+        return {**heuristic_analysis(article), "mode": _mode_for_failure(), "full_text": full}
 
 
 # --------------------------------------------------------------------------
@@ -282,10 +184,10 @@ def briefing(articles):
 ASK_SYSTEM = """You answer a reader's follow-up questions about ONE news article, provided below.
 
 Rules:
-- Ground every factual statement in the article text. If the article doesn't cover something, say "The article doesn't say" and then, if helpful, offer clearly labelled general background ("General context: ...").
+- Ground every factual statement in the article text. If the article doesn't cover something, say "The article doesn't say", then, if helpful, give clearly labelled general background ("General context: ...").
 - Never invent quotes, numbers, names or events.
-- Adapt to the request: "explain like I'm 12" means simple words and an everyday analogy; impact questions mean concrete, cautious reasoning.
-- Keep answers under 150 words unless the reader asks for more. Plain text, short paragraphs; simple "-" bullets are fine.
+- "Explain like I'm 12" means simple words and an everyday analogy; impact questions mean concrete, cautious reasoning.
+- Keep answers under 150 words unless asked for more. Plain text; simple "-" bullets are fine.
 
 ARTICLE
 =======
@@ -295,30 +197,27 @@ ARTICLE
 def heuristic_answer(article, question):
     text = f"{article.get('description') or ''} {(article.get('content') or '').split('[+')[0]}"
     sents = _sentences(text)
-    q_words = {w for w in re.findall(r"[a-z]{4,}", question.lower())}
+    q_words = set(re.findall(r"[a-z]{4,}", question.lower()))
     ranked = sorted(sents, key=lambda s: -len(q_words & set(re.findall(r"[a-z]{4,}", s.lower()))))
     best = ranked[:2] or [article.get("title", "")]
-    return (
-        "AI chat is offline, so here are the most relevant lines from the article:\n- "
-        + "\n- ".join(best)
-    )
+    return "AI chat is offline, so here are the most relevant lines from the article:\n- " + "\n- ".join(best)
 
 
 def ask(article, question, history):
-    context, full = build_context(article)
+    deadline = Deadline()
+    context, full = build_context(article, deadline)
     turns = []
     for msg in history[-6:]:
         role = "model" if msg.get("role") == "assistant" else "user"
         content = str(msg.get("content") or "")[:1500]
         if content:
             turns.append((role, content))
-    # Gemini requires the conversation to start with a user turn.
-    while turns and turns[0][0] != "user":
+    while turns and turns[0][0] != "user":  # conversations must open with a user turn
         turns.pop(0)
     turns.append(("user", question))
     try:
-        answer = llm.generate_text(ASK_SYSTEM.format(context=context), turns)
-        return {"answer": answer, "mode": "ai", "full_text": full}
+        answer, provider = llm.generate_text(ASK_SYSTEM.format(context=context), turns, deadline)
+        return {"answer": answer, "mode": "ai", "provider": provider, "full_text": full}
     except llm.LLMError as exc:
         log.info("ask fallback: %s", exc)
         return {"answer": heuristic_answer(article, question), "mode": _mode_for_failure(), "full_text": full}

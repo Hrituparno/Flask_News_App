@@ -1,22 +1,25 @@
 /* NewsFlash X — Commute Mode: hands-free audio briefings via the Web Speech API.
  *
- * Scripts (~30 s each) come from /api/briefing and are cached in LocalStorage.
- * Playback speaks one sentence per utterance: Chrome silently stops long
+ * Zero API calls: each ~30-second script is built in the browser from the
+ * story's cached AI summary (if it has been analysed) or the publisher's own
+ * summary. Because nothing is awaited, speech starts inside the tap itself,
+ * which iOS Safari requires. Playback speaks one sentence per utterance: Chrome silently stops long
  * utterances after ~15 s, and short ones make pause/resume and progress precise.
  * Pause is implemented as cancel + resume-from-sentence because
  * speechSynthesis.pause() is unreliable on Android and some desktop browsers. */
 (() => {
   'use strict';
-  const { state: app, store, api, slim, toast, safeUrl } = window.NF;
+  const { state: app, store, toast, safeUrl, getAnalysis } = window.NF;
 
   const synth = window.speechSynthesis;
-  const MAX_STORIES = 8;
+  const MAX_STORIES = 12;
+  const MAX_WORDS = 80; // ≈ 30 seconds at normal speed
   const RATES = [1, 1.15, 1.3, 1.5, 0.9];
   const prefs = store.get('commute_prefs', { rate: 1, voice: '' });
 
   const player = {
     queue: [], idx: 0, sent: 0, playing: false, token: 0,
-    utter: null, watchdog: null, loading: false,
+    utter: null, watchdog: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -48,40 +51,42 @@
   }
 
   // ------------------------------------------------------------- briefing
-  async function buildQueue(articles) {
-    const list = articles.filter((a) => a && a.title).slice(0, MAX_STORIES);
-    const missing = list.filter((a) => !store.get(`brief_${a.url}`));
-    let fresh = {};
-    if (missing.length) {
-      const data = await api('/api/briefing', { articles: missing.map(slim) });
-      (data.items || []).forEach((item, i) => {
-        if (!item) return;
-        fresh[missing[i].url] = item.script;
-        if (item.mode === 'ai') store.set(`brief_${missing[i].url}`, item.script);
-      });
-    }
-    return list.map((a) => ({ article: a, script: store.get(`brief_${a.url}`) || fresh[a.url] || a.title }))
-      .map((q) => ({ ...q, parts: sentences(q.script) }));
+  const trimWords = (text, n) => {
+    const words = text.split(/\s+/).filter(Boolean);
+    if (words.length <= n) return text;
+    const cut = words.slice(0, n).join(' ');
+    const lastStop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    return lastStop > cut.length * 0.5 ? cut.slice(0, lastStop + 1) : cut.replace(/[,;:]?$/, '.');
+  };
+
+  function scriptFor(article) {
+    const source = article.source?.name || 'the newsroom';
+    const title = article.title.replace(/[.!?]*$/, '.');
+    const analysis = getAnalysis(article.url);
+    const body = analysis?.summary?.length
+      ? analysis.summary.join(' ')
+      : (article.description || '').replace(/…$/, '.');
+    return { script: trimWords(`From ${source}. ${title} ${body}`, MAX_WORDS), ai: !!analysis?.summary?.length };
   }
 
-  async function start(articles, label) {
+  function buildQueue(articles) {
+    return articles.filter((a) => a && a.title).slice(0, MAX_STORIES).map((article) => {
+      const { script, ai } = scriptFor(article);
+      return { article, script, ai, parts: sentences(script) };
+    });
+  }
+
+  function start(articles, label) {
     if (!synth) { toast('Your browser has no speech engine. Try Chrome, Edge or Safari.'); return; }
     if (!articles.length) {
-      toast(label === 'saved' ? 'No saved stories yet. Bookmark a few with 🔖 first.' : 'No stories on screen to brief.');
+      toast(label === 'saved' ? 'No saved stories yet. Bookmark a few with 🔖 first.' : 'No stories on screen to play.');
       return;
     }
     stop(false);
     show();
-    player.loading = true; updateUI();
-    try {
-      player.queue = await buildQueue(articles);
-      player.idx = 0; player.sent = 0;
-      player.loading = false;
-      play();
-    } catch (e) {
-      player.loading = false; updateUI();
-      toast(e.message || 'Could not prepare your briefing.');
-    }
+    player.queue = buildQueue(articles);
+    player.idx = 0; player.sent = 0;
+    play();
   }
 
   // ------------------------------------------------------------- playback
@@ -174,16 +179,14 @@
     const el = $('commutePlayer');
     if (!el) return;
     const item = player.queue[player.idx];
-    const idle = !player.queue.length && !player.loading;
+    const idle = !player.queue.length;
     el.classList.toggle('is-idle', idle);
-    el.classList.toggle('is-loading', player.loading);
     el.classList.toggle('is-playing', player.playing);
 
-    $('cmKicker').textContent = player.loading ? 'Preparing your briefing…'
-      : idle ? 'Commute Mode'
+    $('cmKicker').textContent = idle ? 'Commute Mode'
       : `Story ${player.idx + 1} of ${player.queue.length} · ${item.article.source?.name || 'News'}`;
-    $('cmTitle').textContent = player.loading ? 'Writing 30-second scripts with AI'
-      : idle ? 'Pick a playlist to start listening' : item.article.title;
+    $('cmTitle').textContent = idle ? 'Pick a playlist to start listening' : item.article.title;
+    $('cmSourceTag').textContent = item ? (item.ai ? '✨ AI summary' : 'Publisher summary') : '';
 
     const thumb = $('cmThumb');
     const src = item && safeUrl(item.article.urlToImage);
@@ -246,7 +249,7 @@
     document.querySelectorAll('[data-commute]').forEach((b) => b.addEventListener('click', () => {
       const src = b.dataset.commute;
       if (src === 'saved') start(app.bookmarks.slice().reverse(), 'saved');
-      else if (src === 'top') start(app.view === 'bookmarks' ? app.bookmarks.slice().reverse() : app.feed, 'top');
+      else if (src === 'top') start(app.visible.length ? app.visible : app.feed, 'top');
       else if (src === 'open') { show(); updateUI(); }
     }));
     $('listenBtn')?.addEventListener('click', () => {

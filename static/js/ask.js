@@ -2,7 +2,7 @@
  * Conversations persist per article in LocalStorage (capped and pruned oldest-first). */
 (() => {
   'use strict';
-  const { store, api, slim, hash, toast, modeLabel } = window.NF;
+  const { store, api, slim, hash, toast, modeLabel, DAY } = window.NF;
 
   const INDEX_KEY = 'chat_index';
   const MAX_CHATS = 30;
@@ -20,8 +20,8 @@
     if (!article) return;
     const k = chatKey(article.url);
     if (!messages.length) { store.remove(k); return; }
-    store.set(k, { url: article.url, title: article.title, messages: messages.slice(-MAX_MESSAGES) });
-    let index = store.get(INDEX_KEY, []).filter((e) => e.k !== k);
+    store.set(k, { url: article.url, title: article.title, messages: messages.slice(-MAX_MESSAGES) }, DAY);
+    let index = store.get(INDEX_KEY, []).filter((e) => e.k !== k && Date.now() - e.t < DAY);
     index.push({ k, t: Date.now() });
     while (index.length > MAX_CHATS) store.remove(index.shift().k);
     store.set(INDEX_KEY, index);
@@ -37,7 +37,7 @@
     if (msg.role === 'assistant' && msg.mode) {
       const meta = document.createElement('div');
       meta.className = 'ai-meta';
-      meta.textContent = modeLabel(msg.mode, msg.full_text);
+      meta.textContent = modeLabel(msg.mode, msg.full_text, msg.provider);
       el.appendChild(meta);
     }
     return el;
@@ -76,7 +76,7 @@
     try {
       const data = await api('/api/ask', { article: slim(asked), question, history });
       if (asked !== article) return; // user switched story mid-flight
-      messages.push({ role: 'assistant', content: data.answer, mode: data.mode, full_text: data.full_text });
+      messages.push({ role: 'assistant', content: data.answer, mode: data.mode, full_text: data.full_text, provider: data.provider });
     } catch (e) {
       if (asked === article) messages.pop(); // let them retry the same question
       $('chatInput').value = question;
@@ -98,7 +98,7 @@
   }
 
   document.addEventListener('nf:article-open', (e) => {
-    article = e.detail;
+    article = e.detail.article;
     busy = false;
     messages = store.get(chatKey(article.url), {})?.messages || [];
     $('chatArticleTitle').textContent = article.title || '';

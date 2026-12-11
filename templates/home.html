@@ -3,7 +3,7 @@
 {% block title %}{{ title }} | NewsFlash X{% endblock %}
 
 {% block content %}
-<div id="page-skeleton" class="skeleton-container">
+<div id="page-skeleton" class="skeleton-container" aria-hidden="true">
   <div class="row mb-5">
     <div class="col-12">
       <div class="featured-skeleton skeleton"></div>
@@ -11,16 +11,40 @@
   </div>
   <div class="row g-4 mb-5">
     {% for i in range(6) %}<div class="col-md-6 col-lg-4 mb-3">
-      <div class="news-card skeleton" style="height: 400px;"></div>
+      <div class="card-skeleton">
+        <div class="skeleton sk-img"></div>
+        <div class="p-4">
+          <div class="skeleton sk-line w-100"></div>
+          <div class="skeleton sk-line w-75"></div>
+          <div class="skeleton sk-line w-50 mt-3"></div>
+        </div>
+      </div>
     </div>{% endfor %}
   </div>
 </div>
 
 <div id="main-content">
-  <div class="row mb-4">
-    <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2">
-      <h1 id="feed-heading" class="display-6 fw-bold mb-0 fade-in-up">{{ heading }}</h1>
-      <button class="btn btn-sm btn-glass" type="button" data-commute="top">🎧 Listen to this feed</button>
+  <div class="feed-toolbar mb-4">
+    <h1 id="feed-heading" class="display-6 fw-bold mb-0 fade-in-up">{{ heading }}</h1>
+
+    <div class="feed-controls">
+      <div id="moodGauge" class="mood-gauge" hidden>
+        <div class="mood-top">
+          <span class="mood-title">Global Mood</span>
+          <span class="mood-index">50</span>
+          <span class="mood-label">Balanced</span>
+        </div>
+        <div class="mood-track"><span class="mood-needle"></span></div>
+        <div class="mood-detail"></div>
+      </div>
+
+      <label class="constructive-switch" title="Hide doomscroll stories and lift breakthroughs, science and solutions">
+        <input type="checkbox" id="constructiveToggle">
+        <span class="switch-track"><span class="switch-thumb"></span></span>
+        <span class="switch-text">🌱 Constructive<small id="filterNote" hidden></small></span>
+      </label>
+
+      <button class="btn btn-sm btn-glass" type="button" data-commute="top">🎧 Listen</button>
     </div>
   </div>
 
@@ -33,5 +57,5 @@
 </div>
 
 {# Rendered client-side by static/js/core.js so server and AJAX cards share one template. #}
-<script id="initial-data" type="application/json">{{ {"articles": articles, "heading": heading} | tojson }}</script>
+<script id="initial-data" type="application/json">{{ initial | tojson }}</script>
 {% endblock %}

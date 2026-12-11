@@ -4,8 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="NewsFlash X: news with a 360° bias check, hands-free audio briefings and an AI you can ask about any story.">
+  <meta name="description" content="NewsFlash X: free international news with a 360° bias check, a Constructive filter and hands-free audio briefings.">
+  <meta name="theme-color" content="#6366f1">
   <title>{% block title %}NewsFlash X | Global News Engine{% endblock %}</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script>
@@ -14,12 +17,12 @@
   </script>
 </head>
 
-<body data-category="{{ current_category or 'general' }}" data-ai="{{ '1' if ai_enabled else '0' }}">
+<body data-category="{{ current_category or 'top' }}" data-ai="{{ '1' if ai_enabled else '0' }}">
   <script>if (document.documentElement.classList.contains('pre-dark')) document.body.classList.add('dark-mode');</script>
 
   <nav class="navbar glass sticky-top">
     <div class="container">
-      <a class="navbar-brand fw-bold" href="{{ url_for('home') }}" data-category="general">
+      <a class="navbar-brand fw-bold" href="{{ url_for('home') }}" data-category="top">
         <span class="news-logo">📰 NewsFlash</span>
       </a>
 
@@ -27,31 +30,33 @@
         <span id="current-date" class="d-none d-lg-block small opacity-75"></span>
 
         <form class="d-flex" id="search-form" role="search">
-          <input class="form-control search-input" type="search" placeholder="Explore stories..." aria-label="Search news" required>
+          <input class="form-control search-input" type="search" placeholder="Search the world..." aria-label="Search news" required>
         </form>
 
         <button class="btn btn-sm btn-premium btn-commute" type="button" data-commute="open" title="Commute Mode: listen to your news">
           🎧<span class="d-none d-md-inline ms-1">Commute</span>
         </button>
 
-        <button class="btn btn-sm btn-premium d-none d-md-block" type="button" data-nav="bookmarks">
-          🔖 Saved
-        </button>
+        <button class="btn btn-sm btn-premium d-none d-md-block" type="button" data-nav="bookmarks">🔖 Saved</button>
 
         <button class="btn btn-sm btn-premium" type="button" id="theme-icon" aria-label="Toggle dark mode">🌙</button>
       </div>
     </div>
   </nav>
 
-  <div class="category-bar py-2 mb-4 glass border-top border-bottom sticky-top" style="top: 72px; z-index: 1020;">
+  <div class="category-bar py-2 mb-4 border-bottom sticky-top">
     <div class="container overflow-auto">
       <div class="category-nav">
-        {% for cat in categories %}
-        <a href="{{ url_for('home', category=cat) }}" data-category="{{ cat }}"
-          class="category-link {{ 'active' if current_category == cat }}">{{ cat.capitalize() }}</a>
+        {% for key, label in topics %}
+        <a href="{{ url_for('home', category=key) }}" data-category="{{ key }}"
+          class="category-link {{ 'active' if current_category == key }}">{{ label }}</a>
         {% endfor %}
-        <a href="{{ url_for('bookmarks') }}" class="category-link d-md-none" data-nav="bookmarks"
-          onclick="event.preventDefault()">🔖 Saved</a>
+        <span class="category-divider" aria-hidden="true">🌍</span>
+        {% for key, label in regions %}
+        <a href="{{ url_for('home', category=key) }}" data-category="{{ key }}"
+          class="category-link region-link {{ 'active' if current_category == key }}">{{ label }}</a>
+        {% endfor %}
+        <a href="{{ url_for('bookmarks') }}" class="category-link d-md-none" data-nav="bookmarks">🔖 Saved</a>
       </div>
     </div>
   </div>
@@ -70,42 +75,33 @@
         </div>
 
         <div class="modal-body">
-          <img id="modalImage" src="" class="modal-image d-none" alt="">
+          <img id="modalImage" src="" class="modal-image d-none" alt="" decoding="async">
           <p id="modalSource" class="text-primary fw-bold small text-uppercase mb-2"></p>
           <p id="modalDescription" class="fs-5 opacity-75"></p>
           <div id="modalContent" class="opacity-75"></div>
 
-          <ul class="nav insight-tabs mt-4" id="modalTabs" role="tablist">
-            <li class="nav-item" role="presentation">
-              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-summary" type="button" role="tab">✨ Summary</button>
-            </li>
-            <li class="nav-item" role="presentation">
-              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-360" type="button" role="tab">🌐 360° View</button>
-            </li>
-          </ul>
-
-          <div class="tab-content insight-panel">
-            <div class="tab-pane fade show active" id="tab-summary" role="tabpanel">
-              <button id="modalAIBtn" class="btn btn-sm btn-ai px-3" type="button">
-                <span class="ai-spinner"></span><span class="btn-text">✨ AI Summary</span>
+          <!-- 360° Bias & Context Analyzer -->
+          <section class="analysis-panel" aria-live="polite">
+            <div id="analysisIntro" class="analysis-intro">
+              <div>
+                <div class="analysis-kicker">🌐 360° Bias &amp; Context</div>
+                <p class="small opacity-75 mb-0">One AI call: a 3-point summary, a clickbait check, the other side and the
+                  missing context. Saved for 24 hours.</p>
+              </div>
+              <button id="analyzeBtn" class="btn btn-ai px-3" type="button">
+                <span class="ai-spinner"></span><span class="btn-text">🔍 Analyze this story</span>
               </button>
-              <div id="modalSummaryContainer" class="summary-container">
-                <p id="modalSummaryText" class="summary-text"></p>
-                <p id="modalSummaryMeta" class="ai-meta mt-2 mb-0"></p>
+            </div>
+            <div id="analysisSkeleton" class="analysis-skeleton" hidden>
+              <div class="skeleton sk-line w-75"></div>
+              <div class="skeleton sk-line w-100"></div>
+              <div class="skeleton sk-line w-50"></div>
+              <div class="d-flex gap-3 mt-3">
+                <div class="skeleton sk-tile"></div><div class="skeleton sk-tile"></div><div class="skeleton sk-tile"></div>
               </div>
             </div>
-
-            <div class="tab-pane fade" id="tab-360" role="tabpanel">
-              <div id="p360Intro">
-                <p class="small opacity-75 mb-3">See how this story is framed: tone, loaded language, what people who see it
-                  differently would say, and the context it leaves out.</p>
-                <button id="p360Btn" class="btn btn-sm btn-ai px-3" type="button">
-                  <span class="ai-spinner"></span><span class="btn-text">🌐 Run 360° analysis</span>
-                </button>
-              </div>
-              <div id="p360Result" hidden></div>
-            </div>
-          </div>
+            <div id="analysisResult" hidden></div>
+          </section>
         </div>
 
         <div class="modal-footer">
@@ -113,7 +109,7 @@
           <button id="modalBookmarkBtn" class="btn btn-sm btn-glass" type="button" aria-label="Bookmark">🔖</button>
           <button id="listenBtn" class="btn btn-sm btn-glass" type="button">🎧 Listen</button>
           <button id="askBtn" class="btn btn-sm btn-ai px-3" type="button">💬 Ask <span id="askBtnCount"></span></button>
-          <a id="modalUrl" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-premium">Read Full Coverage</a>
+          <a id="modalUrl" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-premium">Read at source</a>
         </div>
 
         <!-- Ask the Article drawer -->
@@ -143,12 +139,12 @@
   </div>
 
   <!-- ============================== Commute Mode player ============================== -->
-  <section id="commutePlayer" class="commute-player glass is-idle" hidden aria-label="Commute Mode player">
+  <section id="commutePlayer" class="commute-player is-idle" hidden aria-label="Commute Mode player">
     <div class="cm-progress"><span id="cmProgress"></span></div>
     <div class="cm-main">
       <div id="cmThumb" class="cm-thumb"><span class="cm-eq"><i></i><i></i><i></i></span></div>
       <div class="cm-info">
-        <div id="cmKicker" class="cm-kicker">Commute Mode</div>
+        <div class="cm-kicker"><span id="cmKicker">Commute Mode</span> <span id="cmSourceTag" class="cm-tag"></span></div>
         <button id="cmTitle" class="cm-title" type="button">Pick a playlist to start listening</button>
       </div>
       <div class="cm-controls">
@@ -161,14 +157,15 @@
       </div>
     </div>
     <div class="cm-start">
-      <button class="btn btn-sm btn-ai px-3" type="button" data-commute="top">▶ Top stories</button>
+      <button class="btn btn-sm btn-ai px-3" type="button" data-commute="top">▶ This feed</button>
       <button class="btn btn-sm btn-glass px-3" type="button" data-commute="saved">🔖 Saved stories <span id="cmSavedCount"></span></button>
+      <span class="small opacity-50 align-self-center">Free on-device voice · no data used for audio</span>
     </div>
     <div class="cm-extra">
       <div class="cm-extra-row">
         <label for="cmVoice" class="small opacity-75">Voice</label>
         <select id="cmVoice" class="form-select form-select-sm"></select>
-        <button class="btn btn-sm btn-glass" type="button" data-commute="top">↻ Top</button>
+        <button class="btn btn-sm btn-glass" type="button" data-commute="top">↻ Feed</button>
         <button class="btn btn-sm btn-glass" type="button" data-commute="saved">↻ Saved</button>
       </div>
       <div id="cmTranscript" class="cm-transcript"></div>
@@ -179,16 +176,17 @@
     <span id="error-message"></span>
   </div>
 
-  <footer class="py-5 glass mt-auto border-top">
+  <footer class="py-5 mt-auto border-top site-footer">
     <div class="container text-center">
       <p class="mb-2 fw-bold">NewsFlash X</p>
-      <p class="small opacity-50 mb-0">&copy; 2026. 360° perspectives, audio briefings and article Q&amp;A, powered by Gemini.</p>
+      <p class="small opacity-50 mb-0">Headlines from BBC, Al Jazeera, DW, NPR &amp; The Guardian via their public RSS feeds. Stories
+        belong to their publishers: tap through to read them in full.</p>
     </div>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
   <script src="{{ url_for('static', filename='js/core.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/perspective.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/analyze.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/ask.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/commute.js') }}" defer></script>
 </body>

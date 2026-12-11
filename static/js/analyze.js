@@ -57,7 +57,7 @@
         <div class="col-md-6"><div class="p360-card"><h6>🔄 The other side</h6>${list(d.other_side)}</div></div>
         <div class="col-md-6"><div class="p360-card"><h6>🧭 Missing context</h6>${list(d.missing_context)}</div></div>
       </div>
-      <p class="ai-meta mt-3 mb-0">${esc(modeLabel(d.mode, d.full_text, d.provider))}${d.mode === 'ai' ? ' · saved for 24 h' : ''} · AI checks can be wrong. Read the original too.</p>`;
+      <p class="ai-meta mt-3 mb-0">${esc(modeLabel(d.mode, d.full_text, d.provider, d.model))}${d.mode === 'ai' ? ' · saved for 24 h' : ''} · AI checks can be wrong. Read the original too.</p>`;
     $('analysisResult').hidden = false;
     $('analysisIntro').hidden = true;
   }

@@ -140,8 +140,10 @@
     return data;
   }
 
-  const modeLabel = (mode, fullText, provider) => {
-    const via = provider ? ` · ${provider === 'groq' ? 'Groq Llama 3.3' : 'Gemini'}` : '';
+  const MODEL_NAMES = { 'openai/gpt-oss-120b': 'GPT-OSS 120B', 'openai/gpt-oss-20b': 'GPT-OSS 20B' };
+  const modeLabel = (mode, fullText, provider, model) => {
+    const name = MODEL_NAMES[model] || (model ? model.split('/').pop() : '');
+    const via = provider ? ` · ${provider === 'groq' ? 'Groq' : 'Gemini'}${name ? ` ${name}` : ''}` : '';
     if (mode === 'ai') return `AI${via} · ${fullText ? 'read the full article' : 'from headline & summary'}`;
     if (mode === 'fallback') return 'AI quota busy · offline estimate';
     return 'Demo mode · add a free GROQ_API_KEY for AI';
@@ -246,9 +248,12 @@
 
     const img = card.querySelector('.news-image');
     const markLoaded = () => img.classList.add('loaded');
-    img.addEventListener('load', markLoaded, { once: true });
-    img.addEventListener('error', () => { img.src = placeholder(art.source?.name); markLoaded(); }, { once: true });
-    if (img.complete && img.naturalWidth) markLoaded();
+    const usePlaceholder = () => { img.src = placeholder(art.source?.name); markLoaded(); };
+    // A "photo" under 40px is a tracking pixel or spacer the server didn't recognise.
+    const check = () => (img.naturalWidth && img.naturalWidth < 40 && !img.src.startsWith('data:') ? usePlaceholder() : markLoaded());
+    img.addEventListener('load', check);
+    img.addEventListener('error', usePlaceholder, { once: true });
+    if (img.complete && img.naturalWidth) check();
     decorateCard(card);
 
     const wrap = document.createElement('div');

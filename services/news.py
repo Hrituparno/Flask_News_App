@@ -19,6 +19,8 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import feedparser
 
@@ -126,46 +128,112 @@ def _clean(text, limit=320):
     return text
 
 
+# Tracking beacons and spacers that feeds embed as <img> (e.g. NPR's
+# npr-rss-pixel.png). Rendering them gives a blank 1x1 "photo", so they're
+# dropped and the card falls back to its tinted gradient placeholder.
+_PIXEL_URL = re.compile(
+    r"(rss-pixel|tracking-pixel|[/_.-]pixel\.(gif|png)|/pixel[/?]|/tracking/|/track(er)?[/?]|"
+    r"beacon|\b1x1\b|spacer\.gif|blank\.gif|transparent\.(gif|png)|feedburner\.com/~r|doubleclick\.net|/b/ss/)",
+    re.I,
+)
+_IMG_TAG = re.compile(r"<img\b[^>]*>", re.I)
+_ATTR = re.compile(r"""\b(src|width|height)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+
+
+def _int_attr(value):
+    m = re.match(r"\s*(\d+)", str(value or ""))
+    return int(m.group(1)) if m else 0
+
+
+def _is_pixel(url, width=0, height=0):
+    if not url or not url.startswith(("https://", "http://")):
+        return True
+    if (width and width <= 2) or (height and height <= 2):
+        return True
+    return bool(_PIXEL_URL.search(url))
+
+
+def _html_images(fragment):
+    """(width, url) for every <img> in an HTML fragment; handles ' or " quoting."""
+    out = []
+    for tag in _IMG_TAG.findall(fragment or ""):
+        attrs = {m.group(1).lower(): html.unescape(m.group(2) or m.group(3) or m.group(4) or "") for m in _ATTR.finditer(tag)}
+        url, w, h = attrs.get("src", "").strip(), _int_attr(attrs.get("width")), _int_attr(attrs.get("height"))
+        if not _is_pixel(url, w, h):
+            out.append((w, url))
+    return out
+
+
 def _image(entry):
     candidates = []
     for m in entry.get("media_content", []) or []:
         if m.get("url") and (m.get("medium") in (None, "image") or "image" in (m.get("type") or "")):
-            candidates.append((int(m.get("width") or 0), m["url"]))
+            candidates.append((_int_attr(m.get("width")), m["url"], _int_attr(m.get("height"))))
     for m in entry.get("media_thumbnail", []) or []:
         if m.get("url"):
-            candidates.append((int(m.get("width") or 0), m["url"]))
+            candidates.append((_int_attr(m.get("width")), m["url"], _int_attr(m.get("height"))))
     for enc in entry.get("enclosures", []) or []:
         if "image" in (enc.get("type") or "") and enc.get("href"):
-            candidates.append((0, enc["href"]))
+            candidates.append((0, enc["href"], 0))
+    candidates = [(w, u) for w, u, h in candidates if not _is_pixel(u, w, h)]
     if not candidates:
-        m = re.search(r'<img[^>]+src="([^"]+)"', entry.get("summary", "") or "")
-        if m:
-            candidates.append((0, html.unescape(m.group(1))))
+        # Inline HTML: <description> and <content:encoded> (NPR puts its photo here,
+        # followed by a tracking pixel).
+        fragments = [entry.get("summary", "")] + [c.get("value", "") for c in entry.get("content", []) or []]
+        for fragment in fragments:
+            candidates.extend(_html_images(fragment))
     if not candidates:
         return None
-    url = max(candidates, key=lambda c: c[0])[1]
+    best = max(candidates, key=lambda c: c[0])[1]  # widest; ties keep feed order (first = lead image)
     # BBC thumbnails are 240px; the same path serves a sharper 800px rendition.
-    url = re.sub(r"(ichef\.bbci\.co\.uk/(?:ace/standard|news))/\d+/", r"\1/800/", url)
-    return url if url.startswith(("https://", "http://")) else None
+    return re.sub(r"(ichef\.bbci\.co\.uk/(?:ace/standard|news))/\d+/", r"\1/800/", best)
 
 
-def _published(entry):
-    for key in ("published_parsed", "updated_parsed"):
+def _iso(ts):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+
+
+def _published(entry, feed_ts=0):
+    """(ISO-8601 UTC string, epoch). RSS 2.0 uses <pubDate> (published_parsed);
+    RDF/RSS 1.0 feeds such as DW use <dc:date>, which feedparser exposes as
+    updated_parsed (already normalised to UTC). Raw strings are a last resort."""
+    for key in ("published_parsed", "updated_parsed", "created_parsed"):
         t = entry.get(key)
         if t:
-            return time.strftime("%Y-%m-%dT%H:%M:%SZ", t), calendar.timegm(t)
+            ts = calendar.timegm(t)
+            return _iso(ts), ts
+    for key in ("published", "updated", "dc_date", "date"):
+        raw = (entry.get(key) or "").strip()
+        if raw:
+            try:
+                dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                ts = int(dt.timestamp())
+                return _iso(ts), ts
+            except ValueError:
+                try:
+                    ts = int(parsedate_to_datetime(raw).timestamp())
+                    return _iso(ts), ts
+                except (TypeError, ValueError, IndexError):
+                    pass
+    if feed_ts:  # undated item: borrow the feed's own last-updated time
+        return _iso(feed_ts), feed_ts
     return None, 0
 
 
 def parse_feed(raw, source):
     parsed = feedparser.parse(raw)
+    channel = parsed.get("feed", {})
+    feed_t = channel.get("updated_parsed") or channel.get("published_parsed")
+    feed_ts = calendar.timegm(feed_t) if feed_t else 0
     out = []
     for e in parsed.entries[:40]:
         title = _clean(e.get("title"), 300)
         link = e.get("link") or ""
         if not title or not link.startswith(("https://", "http://")):
             continue
-        published, ts = _published(e)
+        published, ts = _published(e, feed_ts)
         desc = _clean(e.get("summary") or e.get("description"))
         out.append({
             "source": {"name": source},

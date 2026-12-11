@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 FETCH_CAP = 2.5          # seconds of the 8 s request budget we're willing to spend here
 MAX_BYTES = 1_500_000
 MAX_REDIRECTS = 3
-MAX_CHARS = 10_000
+MAX_CHARS = 20_000      # enough for a long read in the offline reading list
 
 _cache = OrderedDict()
 _CACHE_SIZE = 128
@@ -56,7 +56,7 @@ def _download(url, deadline):
         if not _is_public_url(url):
             log.info("Refusing to fetch non-public URL: %s", url)
             return None
-        t = deadline.timeout(FETCH_CAP)
+        t = deadline.timeout(deadline.left())
         resp = session.get(
             url,
             headers={"Accept": "text/html,application/xhtml+xml"},
@@ -82,7 +82,7 @@ def _download(url, deadline):
     return None
 
 
-def fetch_full_text(url, deadline=None):
+def fetch_full_text(url, deadline=None, cap=FETCH_CAP):
     """Return the article body as plain text, or None if it can't be extracted in time."""
     if not url or trafilatura is None:
         return None
@@ -91,7 +91,7 @@ def fetch_full_text(url, deadline=None):
         return _cache[url]
     text, definitive = None, False
     try:
-        sub = Deadline(FETCH_CAP)
+        sub = Deadline(cap)
         if deadline is not None:
             sub.end = min(sub.end, deadline.end)
         html = _download(url, sub)
@@ -99,7 +99,9 @@ def fetch_full_text(url, deadline=None):
             definitive = True
             text = trafilatura.extract(html, include_comments=False, include_tables=False, favor_precision=True)
             if text:
-                text = text.strip()[:MAX_CHARS]
+                text = text.strip()
+                if len(text) > MAX_CHARS:
+                    text = text[:MAX_CHARS].rsplit("\n", 1)[0]
                 if len(text) < 300:  # paywall stub, cookie wall, category page...
                     text = None
     except Exception as exc:  # network errors, parser errors: degrade quietly

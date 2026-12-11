@@ -3,9 +3,9 @@ import os
 import time
 from collections import defaultdict, deque
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
-from services import features, llm, news
+from services import extract, features, llm, news
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -109,6 +109,7 @@ def load_section(section):
     if data["articles"]:
         return data["articles"], data["label"], False
     backup = _with_mood(_newsapi_section(data["section"]))
+    news.remember_urls(backup)
     if backup:
         return backup, data["label"], False
     return _with_mood([dict(a) for a in DEMO_ARTICLES]), "Top Stories (Demo Mode)", True
@@ -120,6 +121,7 @@ def load_search(keyword):
         try:
             res = newsapi.get_everything(q=keyword, language="en", page_size=40)
             results = _with_mood([a for a in res.get("articles", []) if a.get("title")])
+            news.remember_urls(results)
         except Exception as exc:
             log.info("NewsAPI search unavailable: %s", exc)
     return results
@@ -199,7 +201,7 @@ def search_view(keyword, page, is_ajax):
 @app.route('/bookmarks')
 def bookmarks():
     payload = {"articles": [], "heading": "Your Saved Stories", "has_more": False,
-               "mood": summarize_mood([]), "section": None, "demo": False}
+               "mood": summarize_mood([]), "section": None, "demo": False, "view": "bookmarks"}
     return render_template('home.html', title="Saved Stories", heading=payload["heading"],
                            initial=payload, **_nav_context(None))
 
@@ -243,6 +245,41 @@ def ask():
     if not article or not question:
         return _bad("Missing article or question")
     return jsonify(features.ask(article, question, history))
+
+
+# ---------------------------------------------------------------------------
+# Offline reading list support
+# ---------------------------------------------------------------------------
+READER_CACHE_HIT = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+READER_CACHE_MISS = "public, max-age=60, s-maxage=600"
+
+
+@app.route('/api/article')
+def api_article():
+    """Clean full text of one story for the reading list. No AI involved.
+
+    GET so Vercel's CDN can share one extraction between every reader who
+    saves the same story. Only fetches publisher pages we list or have served.
+    """
+    url = (request.args.get('url') or '').strip()[:2000]
+    if not url.startswith(('https://', 'http://')):
+        return _bad("Missing or invalid url")
+    if not news.is_known_article(url):
+        return _bad("Only stories from NewsFlash feeds can be saved for offline reading.", 403)
+    text = extract.fetch_full_text(url, cap=6.0)  # well inside the 8 s budget
+    paragraphs = [p.strip() for p in (text or "").split("\n") if len(p.strip()) > 1]
+    resp = jsonify({"url": url, "text": text, "paragraphs": paragraphs, "chars": len(text or "")})
+    resp.headers["Cache-Control"] = READER_CACHE_HIT if text else READER_CACHE_MISS
+    return resp
+
+
+@app.route('/sw.js')
+def service_worker():
+    """Served from the site root so it can control every page (offline Saved tab)."""
+    resp = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
 
 
 @app.route('/api/status')

@@ -24,6 +24,7 @@ from email.utils import parsedate_to_datetime
 
 import feedparser
 
+from .cluster import cluster, signature
 from .http import session
 from .mood import score_article, summarize_mood
 
@@ -107,6 +108,7 @@ REGIONS = ["asia", "europe", "americas", "africa", "middle-east"]
 ALIASES = {"general": "top", "world": "top", "entertainment": "culture", "sport": "sports"}
 
 _cache = {}           # url -> (fetched_at, [articles])
+_seen_urls = set()    # article URLs we've served (lets /api/article fetch NewsAPI stories too)
 _lock = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="feed")
 
@@ -244,6 +246,7 @@ def parse_feed(raw, source):
             "publishedAt": published,
             "content": "",
             "_ts": ts,
+            "_sig": signature(title, desc),   # computed once per fetch, reused for clustering
             "mood": score_article(title, desc),
         })
     return out
@@ -313,23 +316,63 @@ def _interleave(articles):
     return out
 
 
-def _finalize(articles, interleave=True):
+def _cached_pool():
+    """Every article already in memory, across all sections. No network."""
+    return [a for _, items in list(_cache.values()) for a in items]
+
+
+# Publishers whose article pages /api/article may fetch. Keeps the reader
+# endpoint from becoming an open proxy for arbitrary URLs.
+PUBLISHER_DOMAINS = ("bbc.co.uk", "bbc.com", "aljazeera.com", "dw.com", "npr.org", "theguardian.com")
+
+
+def remember_urls(articles):
+    if len(_seen_urls) > 20_000:
+        _seen_urls.clear()
+    for a in articles:
+        _seen_urls.add(a.get("url"))
+        for c in a.get("coverage") or []:
+            _seen_urls.add(c.get("url"))
+
+
+def is_known_article(url):
+    from urllib.parse import urlparse
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return False
+    if any(host == d or host.endswith("." + d) for d in PUBLISHER_DOMAINS):
+        return True
+    return url in _seen_urls
+
+
+def _public(a):
+    return {k: v for k, v in a.items() if not k.startswith("_")}
+
+
+def _finalize(articles, interleave=True, extra_pool=()):
     seen_urls, seen_titles, unique = set(), set(), []
     for a in articles:
-        k = _key(a["title"])
+        k = (a["source"]["name"], _key(a["title"]))  # same outlet, same headline (e.g. BBC World + BBC Asia)
         if a["url"] in seen_urls or k in seen_titles:
             continue
         seen_urls.add(a["url"])
         seen_titles.add(k)
         unique.append(a)
-    ordered = _interleave(unique) if interleave else unique
-    return [{k: v for k, v in a.items() if k != "_ts"} for a in ordered][:MAX_PER_SECTION]
+    grouped = cluster(unique, extra_pool)          # same event, different outlets -> one card
+    ordered = _interleave(grouped) if interleave else grouped
+    final = [_public(a) for a in ordered][:MAX_PER_SECTION]
+    remember_urls(final)
+    return final
 
 
 def get_section(section):
     section = resolve(section)
     label, feeds = SECTIONS[section]
-    articles = _finalize(fetch_many(feeds))
+    own = fetch_many(feeds)
+    own_urls = {a["url"] for a in own}
+    extra = [a for a in _cached_pool() if a["url"] not in own_urls]
+    articles = _finalize(own, extra_pool=extra)
     return {"section": section, "label": label, "articles": articles, "mood": summarize_mood(articles)}
 
 
@@ -349,4 +392,5 @@ def search(keyword):
     if not hits:  # fall back to "any word" matching
         hits = [a for a in pool if rank(a) > 0]
     hits.sort(key=lambda a: (rank(a), a["_ts"]), reverse=True)
-    return _finalize(hits, interleave=False)
+    hit_urls = {a["url"] for a in hits}
+    return _finalize(hits, interleave=False, extra_pool=[a for a in pool if a["url"] not in hit_urls])

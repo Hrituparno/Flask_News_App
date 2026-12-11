@@ -8,6 +8,8 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | 🔍 **360° Bias & Context** | Analyze any story: a 3-point summary, a **clickbait rating** (Low / Medium / High), its tone, **the other side** and **missing context** | **1** AI call, then 0 for 24 h (cached) |
 | 🌱 **Constructive filter + Global Mood** | One switch hides doomscroll stories and lifts breakthroughs, science and solutions. A gauge shows the feed's mood. | 0 (keyword scoring) |
 | 🎧 **Commute audio** | A hands-free playlist read by your device's own voice, using AI summaries where they exist | 0 (Web Speech API) |
+| 🗞️ **Compare Coverage** | Stories several outlets are covering are grouped into one card with a *Covered by N sources* pill. Open it to see each outlet's headline side by side, with the words only that outlet chose highlighted. | 0 (keyword + name overlap) |
+| 📴 **Offline reading list** | 🔖 Save stories with their full text and 360° analysis to your browser. The Saved tab opens without a connection (service worker), and Commute Mode can read whole saved articles aloud. | 0 AI calls (one CDN-cached text fetch per story) |
 | 💬 **Ask the Article** | Chat about a story ("Explain like I'm 12"). Answers are based on the full article text. | 1 AI call per question |
 
 ## Free keys
@@ -55,6 +57,7 @@ Run the tests with `pip install pytest && pytest`. The feeds and the AI are mock
 ```
 app.py                  Routes, CDN cache headers, rate limit
 services/news.py        RSS engine: parallel fetch, 15-min cache, dedupe, source rotation, search
+services/cluster.py     Compare Coverage clustering (signatures, star clustering, no AI)
 services/mood.py        Constructive / heavy keyword scoring + Global Mood index
 services/llm.py         Groq → Gemini provider chain with deadline-aware timeouts
 services/features.py    One-call analyzer, Ask the Article, offline fallbacks
@@ -64,7 +67,7 @@ templates/, static/     Glassmorphic UI (core, analyze, ask, commute JS modules)
 tests/                  pytest suite with fixture RSS feeds
 ```
 
-Headlines and summaries belong to their publishers. NewsFlash shows them as published in their RSS feeds and links back to the original.
+Headlines and summaries belong to their publishers. Saved full text stays in the reader's own browser for personal offline reading, always with a link to the original. NewsFlash shows them as published in their RSS feeds and links back to the original.
 
 ---
 Built by **Hrituparno** with 💜 and AI.

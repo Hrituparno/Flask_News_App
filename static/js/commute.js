@@ -9,13 +9,14 @@
  * speechSynthesis.pause() is unreliable on Android and some desktop browsers. */
 (() => {
   'use strict';
-  const { state: app, store, toast, safeUrl, getAnalysis } = window.NF;
+  const { state: app, store, toast, safeUrl, getAnalysis, getSaved } = window.NF;
 
   const synth = window.speechSynthesis;
   const MAX_STORIES = 12;
   const MAX_WORDS = 80; // ≈ 30 seconds at normal speed
   const RATES = [1, 1.15, 1.3, 1.5, 0.9];
-  const prefs = store.get('commute_prefs', { rate: 1, voice: '' });
+  const prefs = { rate: 1, voice: '', full: false, ...store.get('commute_prefs', {}) };
+  const MAX_FULL_WORDS = 1500; // ~10 minutes: plenty for a full saved story
 
   const player = {
     queue: [], idx: 0, sent: 0, playing: false, token: 0,
@@ -59,9 +60,14 @@
     return lastStop > cut.length * 0.5 ? cut.slice(0, lastStop + 1) : cut.replace(/[,;:]?$/, '.');
   };
 
-  function scriptFor(article) {
+  function scriptFor(article, playlist) {
     const source = article.source?.name || 'the newsroom';
     const title = article.title.replace(/[.!?]*$/, '.');
+    const saved = getSaved(article.url);
+    // Saved playlist + "full article" on: read the offline copy instead of a 30 s brief.
+    if (playlist === 'saved' && prefs.full && saved?.paragraphs?.length) {
+      return { script: trimWords(`From ${source}. ${title} ${saved.paragraphs.join(' ')}`, MAX_FULL_WORDS), ai: false, full: true };
+    }
     const analysis = getAnalysis(article.url);
     const body = analysis?.summary?.length
       ? analysis.summary.join(' ')
@@ -69,10 +75,11 @@
     return { script: trimWords(`From ${source}. ${title} ${body}`, MAX_WORDS), ai: !!analysis?.summary?.length };
   }
 
-  function buildQueue(articles) {
-    return articles.filter((a) => a && a.title).slice(0, MAX_STORIES).map((article) => {
-      const { script, ai } = scriptFor(article);
-      return { article, script, ai, parts: sentences(script) };
+  function buildQueue(articles, playlist) {
+    const limit = playlist === 'saved' ? 50 : MAX_STORIES;
+    return articles.filter((a) => a && a.title).slice(0, limit).map((article) => {
+      const { script, ai, full } = scriptFor(article, playlist);
+      return { article, script, ai, full, parts: sentences(script) };
     });
   }
 
@@ -84,7 +91,7 @@
     }
     stop(false);
     show();
-    player.queue = buildQueue(articles);
+    player.queue = buildQueue(articles, label);
     player.idx = 0; player.sent = 0;
     play();
   }
@@ -186,7 +193,7 @@
     $('cmKicker').textContent = idle ? 'Commute Mode'
       : `Story ${player.idx + 1} of ${player.queue.length} · ${item.article.source?.name || 'News'}`;
     $('cmTitle').textContent = idle ? 'Pick a playlist to start listening' : item.article.title;
-    $('cmSourceTag').textContent = item ? (item.ai ? '✨ AI summary' : 'Publisher summary') : '';
+    $('cmSourceTag').textContent = item ? (item.full ? '📖 Full article' : item.ai ? '✨ AI summary' : 'Publisher summary') : '';
 
     const thumb = $('cmThumb');
     const src = item && safeUrl(item.article.urlToImage);
@@ -234,6 +241,11 @@
       store.set('commute_prefs', prefs);
       if (player.playing) speakCurrent(); else updateUI();
     });
+    const fullToggle = $('cmFull');
+    if (fullToggle) {
+      fullToggle.checked = !!prefs.full;
+      fullToggle.addEventListener('change', () => { prefs.full = fullToggle.checked; store.set('commute_prefs', prefs); });
+    }
     $('cmVoice').addEventListener('change', (e) => {
       prefs.voice = e.target.value; store.set('commute_prefs', prefs);
       if (player.playing) speakCurrent();

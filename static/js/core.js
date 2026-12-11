@@ -94,7 +94,10 @@
   store.sweep();
 
   const aiKey = (url) => `ai_${hash(url || '')}`;
-  const getAnalysis = (url) => store.get(aiKey(url));
+  const savedKey = (url) => `saved_${hash(url || '')}`;   // reading-list record: never expires
+  const getSaved = (url) => store.get(savedKey(url));
+  // The 24 h AI cache first; a saved story keeps its own copy of the analysis.
+  const getAnalysis = (url) => store.get(aiKey(url)) || getSaved(url)?.analysis || null;
   const setAnalysis = (url, data) => store.set(aiKey(url), data, DAY);
 
   const readBookmarks = () => { const b = store.get('bookmarks', []); return Array.isArray(b) ? b : []; };
@@ -166,8 +169,9 @@
   function toggleBookmark(article) {
     const i = state.bookmarks.findIndex((b) => b.url === article.url);
     if (i > -1) { state.bookmarks.splice(i, 1); toast('Removed from bookmarks', false); }
-    else { state.bookmarks.push(article); toast('Saved to bookmarks', false); }
+    else { state.bookmarks.push(article); toast('Saved for offline reading', false); }
     store.set('bookmarks', state.bookmarks);
+    document.dispatchEvent(new CustomEvent('nf:bookmark', { detail: { article, saved: i === -1 } }));
     syncBookmarkUI();
     if (state.view === 'bookmarks') showBookmarks({ push: false });
   }
@@ -181,7 +185,15 @@
       }
     });
     const mb = document.getElementById('modalBookmarkBtn');
-    if (mb && state.current) mb.classList.toggle('active', isBookmarked(state.current.url));
+    if (mb && state.current) {
+      const on = isBookmarked(state.current.url);
+      mb.classList.toggle('active', on);
+      mb.textContent = on ? '✓ Saved' : '🔖 Save';
+    }
+    document.querySelectorAll('.saved-count').forEach((el) => {
+      el.textContent = state.bookmarks.length || '';
+      el.hidden = !state.bookmarks.length;
+    });
   }
 
   // ------------------------------------------------------- chips on cards
@@ -192,8 +204,13 @@
     if (!art || !chips) return;
     const a = getAnalysis(art.url);
     const parts = [];
+    if (art.sources_count > 1) {
+      parts.push(`<button type="button" class="chip chip-coverage" data-action="coverage"
+        title="Compare how ${art.sources_count} outlets cover this story">🗞️ Covered by ${art.sources_count} sources</button>`);
+    }
     if (art.mood?.label === 'constructive') parts.push('<span class="chip chip-constructive">🌱 Constructive</span>');
     if (a?.clickbait) parts.push(`<span class="chip ${BAIT_CLASS[a.clickbait] || ''}">🎣 ${esc(a.clickbait)} clickbait</span>`);
+    if (state.view === 'bookmarks' && getSaved(art.url)?.text) parts.push('<span class="chip chip-offline">📴 Offline</span>');
     chips.innerHTML = parts.join('');
     chips.hidden = !parts.length;
   }
@@ -436,7 +453,7 @@
 
   // ------------------------------------------------------------------ modal
   let modal;
-  function openArticle(article, { analyze = false } = {}) {
+  function openArticle(article, { analyze = false, focus = null } = {}) {
     state.current = article;
     const $ = (id) => document.getElementById(id);
     $('modalTitle').textContent = article.title || '';
@@ -456,13 +473,20 @@
     document.dispatchEvent(new CustomEvent('nf:article-open', { detail: { article, analyze } }));
     modal = modal || new bootstrap.Modal($('articleModal'));
     modal.show();
+    const body = document.querySelector('#articleModal .modal-body');
+    if (focus) {
+      const target = document.getElementById(focus === 'coverage' ? 'coverageSection' : focus);
+      setTimeout(() => target && !target.hidden && target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+    } else if (body) body.scrollTop = 0;
   }
 
   // ------------------------------------------------------------------ wiring
   function initialFeed() {
     let data = {};
     try { data = JSON.parse(document.getElementById('initial-data')?.textContent || '{}'); } catch { /* default */ }
-    if (location.pathname === '/bookmarks') showBookmarks({ push: false });
+    // The Saved page, or any page served from the offline shell, shows the reading list.
+    if (location.pathname === '/bookmarks' || data.view === 'bookmarks'
+        || (!navigator.onLine && !(data.articles || []).length)) showBookmarks({ push: false });
     else {
       if (data.section && !data.demo) store.set(`feed_${data.section}`, data, FEED_TTL);
       state.view = data.section ? 'feed' : 'search';
@@ -472,8 +496,20 @@
     document.body.classList.add('loaded');
   }
 
+  // ------------------------------------------------------------------ offline
+  function setOffline(off) {
+    document.body.classList.toggle('is-offline', off);
+    if (off) toast("You're offline: your Saved stories still work.", false);
+  }
+  window.addEventListener('offline', () => setOffline(true));
+  window.addEventListener('online', () => { setOffline(false); toast('Back online', false); });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
+    if (!navigator.onLine) document.body.classList.add('is-offline');
     const dateEl = document.getElementById('current-date');
     if (dateEl) dateEl.textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     const toggle = document.getElementById('constructiveToggle');
@@ -495,6 +531,7 @@
       if (!card || !card._article) return;
       if (e.target.closest('.bookmark-btn')) { e.stopPropagation(); toggleBookmark(card._article); return; }
       if (e.target.closest('[data-action="analyze"]')) { e.stopPropagation(); openArticle(card._article, { analyze: true }); return; }
+      if (e.target.closest('[data-action="coverage"]')) { e.stopPropagation(); openArticle(card._article, { focus: 'coverage' }); return; }
       openArticle(card._article);
     });
     document.addEventListener('keydown', (e) => {
@@ -522,6 +559,6 @@
 
   window.NF = {
     state, store, api, slim, esc, safeUrl, hash, timeAgo, toast, modeLabel,
-    openArticle, isBookmarked, getAnalysis, setAnalysis, DAY,
+    openArticle, isBookmarked, getAnalysis, setAnalysis, getSaved, savedKey, decorateAll, DAY,
   };
 })();

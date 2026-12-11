@@ -31,12 +31,13 @@ def test_guardian_feed_description_reads_naturally():
 
 
 # ------------------------------------------------------------- DW images
-def test_dw_uses_media_rss_feeds():
+def test_dw_keeps_verified_rdf_feeds():
+    # The /xml/ edition was tried on a live preview: same stories, still no photos.
     dw = [url for _, feeds in news.SECTIONS.values() for src, url in feeds if src == "DW"]
-    assert dw and all(u.startswith("https://rss.dw.com/xml/") for u in dw)
+    assert dw and all(u.startswith("https://rss.dw.com/rdf/") for u in dw)
 
 
-def test_dw_media_rss_item_gets_photo():
+def test_media_rss_item_gets_widest_photo():
     xml = b"""<?xml version="1.0"?><rss xmlns:media="http://search.yahoo.com/mrss/" version="2.0"><channel><title>DW</title>
       <item><title>Ursula von der Leyen rules out third term as EU chief</title>
       <link>https://www.dw.com/en/a-80196001</link><description>Von der Leyen did not say what she plans.</description>

@@ -5,13 +5,14 @@ from collections import defaultdict, deque
 
 from flask import Flask, jsonify, render_template, request
 
-from services import features, llm
+from services import features, llm, news
 from services.demo_data import DEMO_ARTICLES
+from services.mood import score_article, summarize_mood
 
 try:
     from dotenv import load_dotenv
     load_dotenv()
-except ImportError:  # python-dotenv is a dev convenience only
+except ImportError:  # python-dotenv is a local-dev convenience only
     pass
 
 try:
@@ -26,21 +27,24 @@ app = Flask(__name__)
 
 NEWSAPI_KEY = os.environ.get("NEWSAPI_KEY")
 newsapi = NewsApiClient(api_key=NEWSAPI_KEY) if (NEWSAPI_KEY and NewsApiClient) else None
+PAGE_SIZE = 20
 
-CATEGORIES = ['general', 'business', 'technology', 'entertainment', 'health', 'science', 'sports']
+# Browsers re-check after 2 min; Vercel's CDN serves one shared copy for 15 min
+# and keeps serving it for up to an hour while it refreshes in the background.
+FEED_CACHE = "public, max-age=120, s-maxage=900, stale-while-revalidate=3600"
 
 # ---------------------------------------------------------------------------
-# Basic per-IP rate limit for the AI endpoints (protects your Gemini quota).
-# It's per serverless instance, so it's a speed bump rather than a wall.
+# Per-IP rate limit on the AI endpoints (protects the free quota).
+# Per serverless instance, so it's a speed bump rather than a wall.
 # ---------------------------------------------------------------------------
-AI_LIMIT = int(os.environ.get("AI_RATE_LIMIT_PER_MIN", "30"))
+AI_LIMIT = int(os.environ.get("AI_RATE_LIMIT_PER_MIN", "20"))
 _hits = defaultdict(deque)
 
 
 def _rate_limited():
     ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "?").split(",")[0].strip()
     now = time.time()
-    if len(_hits) > 5000:  # keep memory bounded on long-lived instances
+    if len(_hits) > 5000:
         _hits.clear()
     q = _hits[ip]
     while q and now - q[0] > 60:
@@ -52,17 +56,16 @@ def _rate_limited():
 
 
 def _clean_article(raw):
-    """Keep only the fields the AI features use, with sane size caps."""
+    """Keep only the fields the AI features use, with size caps."""
     if not isinstance(raw, dict):
         return None
-    url = str(raw.get("url") or "")[:2000]
     title = str(raw.get("title") or "")[:500]
     if not title:
         return None
     source = raw.get("source") if isinstance(raw.get("source"), dict) else {}
     return {
         "title": title,
-        "url": url,
+        "url": str(raw.get("url") or "")[:2000],
         "source": {"name": str(source.get("name") or "")[:100]},
         "description": str(raw.get("description") or "")[:2000],
         "content": str(raw.get("content") or "")[:4000],
@@ -74,79 +77,140 @@ def _bad(msg, code=400):
     return jsonify({"error": msg}), code
 
 
+def _too_many():
+    return _bad("You're going fast! Give it a minute so we stay inside the free AI quota.", 429)
+
+
 # ---------------------------------------------------------------------------
-# Pages
+# News sourcing: RSS first, NewsAPI as an optional backup, demo as last resort
+# ---------------------------------------------------------------------------
+def _with_mood(articles):
+    for a in articles:
+        a.setdefault("mood", score_article(a.get("title"), a.get("description")))
+    return articles
+
+
+def _newsapi_section(section):
+    if not newsapi:
+        return []
+    cat = {"top": "general", "culture": "entertainment"}.get(section, section)
+    if cat not in ("general", "business", "technology", "science", "health", "entertainment", "sports"):
+        return []
+    try:
+        res = newsapi.get_top_headlines(category=cat, language="en", page_size=60)
+        return [a for a in res.get("articles", []) if a.get("title") and a["title"] != "[Removed]"]
+    except Exception as exc:
+        log.info("NewsAPI unavailable: %s", exc)
+        return []
+
+
+def load_section(section):
+    data = news.get_section(section)
+    if data["articles"]:
+        return data["articles"], data["label"], False
+    backup = _with_mood(_newsapi_section(data["section"]))
+    if backup:
+        return backup, data["label"], False
+    return _with_mood([dict(a) for a in DEMO_ARTICLES]), "Top Stories (Demo Mode)", True
+
+
+def load_search(keyword):
+    results = news.search(keyword)
+    if not results and newsapi:
+        try:
+            res = newsapi.get_everything(q=keyword, language="en", page_size=40)
+            results = _with_mood([a for a in res.get("articles", []) if a.get("title")])
+        except Exception as exc:
+            log.info("NewsAPI search unavailable: %s", exc)
+    return results
+
+
+def _page(articles, page):
+    start = (page - 1) * PAGE_SIZE
+    return articles[start:start + PAGE_SIZE], start + PAGE_SIZE < len(articles)
+
+
+def _int(value, default=1):
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        return default
+
+
+def _nav_context(current):
+    return {
+        "topics": [(k, news.SECTIONS[k][0]) for k in news.TOPICS],
+        "regions": [(k, news.SECTIONS[k][0]) for k in news.REGIONS],
+        "current_category": current,
+        "ai_enabled": llm.is_configured(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Pages & feed JSON
 # ---------------------------------------------------------------------------
 @app.route('/', methods=['GET', 'POST'])
 def home():
-    cat = request.args.get('category', 'general')
-    if cat not in CATEGORIES:
-        cat = 'general'
-    try:
-        page = max(1, int(request.args.get('page', 1)))
-    except ValueError:
-        page = 1
     is_ajax = request.args.get('ajax') == '1'
+    page = _int(request.args.get('page'))
 
-    try:
-        if newsapi is None:
-            raise RuntimeError("NEWSAPI_KEY not configured")
-        if request.method == 'POST':
-            kw = request.form.get('keyword', '').strip()[:200]
-            res = newsapi.get_everything(q=kw, language='en', page_size=20, page=page)
-            heading = f"Results for “{kw}”"
-        else:
-            res = newsapi.get_top_headlines(category=cat, language='en', country='us', page_size=20, page=page)
-            heading = cat.capitalize()
-        arts = [a for a in res.get('articles', []) if a.get('title') and a.get('title') != '[Removed]']
-    except Exception as e:
-        # NewsAPI's free tier blocks cloud IPs, so deployed builds land here.
-        log.info("News API unavailable, using demo data: %s", e)
-        arts = DEMO_ARTICLES if page == 1 else []
-        heading = "Top Stories (Demo Mode)" if request.method == 'GET' else "Results (Demo Mode)"
+    if request.method == 'POST':  # legacy search form
+        keyword = (request.form.get('keyword') or '').strip()[:200]
+        return search_view(keyword, page, is_ajax)
+
+    section = news.resolve(request.args.get('category', 'top'))
+    articles, heading, demo = load_section(section)
+    items, has_more = _page(articles, page)
+    payload = {"articles": items, "heading": heading, "has_more": has_more,
+               "mood": summarize_mood(articles), "section": section, "demo": demo}
 
     if is_ajax:
-        return {"articles": arts, "heading": heading}
+        resp = jsonify(payload)
+    else:
+        resp = app.make_response(render_template('home.html', title=heading, heading=heading,
+                                                 initial=payload, **_nav_context(section)))
+    if not demo:
+        resp.headers["Cache-Control"] = FEED_CACHE
+    return resp
 
-    return render_template('home.html',
-                           title=heading,
-                           heading=heading,
-                           articles=arts,
-                           categories=CATEGORIES,
-                           ai_enabled=llm.is_configured(),
-                           current_category=cat if request.method == 'GET' else None)
+
+@app.route('/api/search')
+def api_search():
+    keyword = (request.args.get('q') or '').strip()[:200]
+    return search_view(keyword, _int(request.args.get('page')), True)
+
+
+def search_view(keyword, page, is_ajax):
+    if not keyword:
+        return _bad("Missing search term")
+    results = load_search(keyword)
+    items, has_more = _page(results, page)
+    payload = {"articles": items, "heading": f"Results for “{keyword}”", "has_more": has_more,
+               "mood": summarize_mood(results), "section": None, "demo": False}
+    if is_ajax:
+        resp = jsonify(payload)
+    else:
+        resp = app.make_response(render_template('home.html', title=payload["heading"], heading=payload["heading"],
+                                                 initial=payload, **_nav_context(None)))
+    resp.headers["Cache-Control"] = FEED_CACHE
+    return resp
 
 
 @app.route('/bookmarks')
 def bookmarks():
-    return render_template('home.html',
-                           title="Bookmarked Stories",
-                           heading="Your Saved Stories",
-                           articles=[],
-                           categories=CATEGORIES,
-                           ai_enabled=llm.is_configured(),
-                           current_category=None)
+    payload = {"articles": [], "heading": "Your Saved Stories", "has_more": False,
+               "mood": summarize_mood([]), "section": None, "demo": False}
+    return render_template('home.html', title="Saved Stories", heading=payload["heading"],
+                           initial=payload, **_nav_context(None))
 
 
 # ---------------------------------------------------------------------------
 # AI endpoints
 # ---------------------------------------------------------------------------
-@app.route('/summarize', methods=['POST'])
-@app.route('/api/summarize', methods=['POST'])
-def summarize():
-    if _rate_limited():
-        return _bad("Too many requests. Take a breath and try again in a minute.", 429)
-    data = request.get_json(silent=True) or {}
-    article = _clean_article(data.get('article') or data)
-    if not article:
-        return _bad("Missing article")
-    return jsonify(features.summarize(article))
-
-
 @app.route('/api/analyze', methods=['POST'])
 def analyze():
     if _rate_limited():
-        return _bad("Too many requests. Take a breath and try again in a minute.", 429)
+        return _too_many()
     data = request.get_json(silent=True) or {}
     article = _clean_article(data.get('article'))
     if not article:
@@ -154,24 +218,24 @@ def analyze():
     return jsonify(features.analyze(article))
 
 
-@app.route('/api/briefing', methods=['POST'])
-def briefing():
+@app.route('/summarize', methods=['POST'])
+@app.route('/api/summarize', methods=['POST'])
+def summarize():
+    """Backwards-compatible: the summary now comes from the single analyze call."""
     if _rate_limited():
-        return _bad("Too many requests. Take a breath and try again in a minute.", 429)
+        return _too_many()
     data = request.get_json(silent=True) or {}
-    raw = data.get('articles') or []
-    if not isinstance(raw, list):
-        return _bad("articles must be a list")
-    articles = [a for a in (_clean_article(r) for r in raw[:8]) if a]
-    if not articles:
-        return _bad("No articles to brief")
-    return jsonify(features.briefing(articles))
+    article = _clean_article(data.get('article') or data)
+    if not article:
+        return _bad("Missing article")
+    result = features.analyze(article)
+    return jsonify({"summary": " ".join(result["summary"]), "mode": result["mode"]})
 
 
 @app.route('/api/ask', methods=['POST'])
 def ask():
     if _rate_limited():
-        return _bad("Too many requests. Take a breath and try again in a minute.", 429)
+        return _too_many()
     data = request.get_json(silent=True) or {}
     article = _clean_article(data.get('article'))
     question = str(data.get('question') or '').strip()[:500]
@@ -183,7 +247,8 @@ def ask():
 
 @app.route('/api/status')
 def status():
-    return {"ai": llm.is_configured(), "model": llm.model_name(), "news": newsapi is not None}
+    return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
+            "newsapi": newsapi is not None, "sections": list(news.SECTIONS)}
 
 
 if __name__ == '__main__':

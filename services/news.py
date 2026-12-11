@@ -1,0 +1,284 @@
+"""Free, keyless international news from publisher RSS feeds.
+
+- All feeds for a section are fetched in parallel; each feed gets 3 s and the
+  whole fetch is capped at 6 s, so one slow publisher can never stall a page.
+- Each feed URL is cached in memory for 15 minutes (shared by every section
+  that uses it). On Vercel the HTTP responses are *also* CDN-cached via
+  Cache-Control headers set in app.py, which is what really saves work,
+  because serverless instances don't share memory.
+- Stories are de-duplicated, interleaved across sources so no outlet
+  dominates, and scored for the Constructive filter.
+
+We show the headline, the publisher's own short summary and a link back,
+which is what RSS is published for.
+"""
+import calendar
+import html
+import logging
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
+
+import feedparser
+
+from .http import session
+from .mood import score_article, summarize_mood
+
+log = logging.getLogger(__name__)
+
+FEED_TTL = 15 * 60
+PER_FEED_TIMEOUT = 3.0
+FETCH_BUDGET = 6.0
+MAX_FEED_BYTES = 1_500_000
+MAX_PER_SECTION = 60
+
+BBC = "https://feeds.bbci.co.uk/news"
+GUARDIAN = "https://www.theguardian.com"
+
+# (source name, feed URL)
+SECTIONS = {
+    "top": ("Top Stories", [
+        ("BBC News", f"{BBC}/world/rss.xml"),
+        ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
+        ("DW", "https://rss.dw.com/rdf/rss-en-top"),
+        ("NPR", "https://feeds.npr.org/1004/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/world/rss"),
+    ]),
+    "business": ("Business", [
+        ("BBC News", f"{BBC}/business/rss.xml"),
+        ("DW", "https://rss.dw.com/rdf/rss-en-bus"),
+        ("The Guardian", f"{GUARDIAN}/business/rss"),
+    ]),
+    "technology": ("Technology", [
+        ("BBC News", f"{BBC}/technology/rss.xml"),
+        ("NPR", "https://feeds.npr.org/1019/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/technology/rss"),
+    ]),
+    "science": ("Science", [
+        ("BBC News", f"{BBC}/science_and_environment/rss.xml"),
+        ("NPR", "https://feeds.npr.org/1007/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/science/rss"),
+    ]),
+    "health": ("Health", [
+        ("BBC News", f"{BBC}/health/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/society/health/rss"),
+    ]),
+    "culture": ("Culture", [
+        ("BBC News", f"{BBC}/entertainment_and_arts/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/culture/rss"),
+    ]),
+    "sports": ("Sport", [
+        ("BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml"),
+        ("DW", "https://rss.dw.com/rdf/rss-en-sports"),
+        ("The Guardian", f"{GUARDIAN}/sport/rss"),
+    ]),
+    # Regions: the international angle
+    "asia": ("Asia", [
+        ("BBC News", f"{BBC}/world/asia/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/world/asia-pacific/rss"),
+    ]),
+    "europe": ("Europe", [
+        ("BBC News", f"{BBC}/world/europe/rss.xml"),
+        ("DW", "https://rss.dw.com/rdf/rss-en-all"),
+        ("The Guardian", f"{GUARDIAN}/world/europe-news/rss"),
+    ]),
+    "americas": ("Americas", [
+        ("BBC News", f"{BBC}/world/us_and_canada/rss.xml"),
+        ("BBC News", f"{BBC}/world/latin_america/rss.xml"),
+        ("NPR", "https://feeds.npr.org/1003/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/world/americas/rss"),
+    ]),
+    "africa": ("Africa", [
+        ("BBC News", f"{BBC}/world/africa/rss.xml"),
+        ("The Guardian", f"{GUARDIAN}/world/africa/rss"),
+    ]),
+    "middle-east": ("Middle East", [
+        ("BBC News", f"{BBC}/world/middle_east/rss.xml"),
+        ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
+        ("The Guardian", f"{GUARDIAN}/world/middleeast/rss"),
+    ]),
+}
+TOPICS = ["top", "business", "technology", "science", "health", "culture", "sports"]
+REGIONS = ["asia", "europe", "americas", "africa", "middle-east"]
+# Old NewsAPI-era category names still in bookmarks/links.
+ALIASES = {"general": "top", "world": "top", "entertainment": "culture", "sport": "sports"}
+
+_cache = {}           # url -> (fetched_at, [articles])
+_lock = threading.Lock()
+_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="feed")
+
+
+def resolve(section):
+    section = ALIASES.get(section, section)
+    return section if section in SECTIONS else "top"
+
+
+# --------------------------------------------------------------------- parsing
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _clean(text, limit=320):
+    text = html.unescape(_TAG.sub(" ", text or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > limit:
+        text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return text
+
+
+def _image(entry):
+    candidates = []
+    for m in entry.get("media_content", []) or []:
+        if m.get("url") and (m.get("medium") in (None, "image") or "image" in (m.get("type") or "")):
+            candidates.append((int(m.get("width") or 0), m["url"]))
+    for m in entry.get("media_thumbnail", []) or []:
+        if m.get("url"):
+            candidates.append((int(m.get("width") or 0), m["url"]))
+    for enc in entry.get("enclosures", []) or []:
+        if "image" in (enc.get("type") or "") and enc.get("href"):
+            candidates.append((0, enc["href"]))
+    if not candidates:
+        m = re.search(r'<img[^>]+src="([^"]+)"', entry.get("summary", "") or "")
+        if m:
+            candidates.append((0, html.unescape(m.group(1))))
+    if not candidates:
+        return None
+    url = max(candidates, key=lambda c: c[0])[1]
+    # BBC thumbnails are 240px; the same path serves a sharper 800px rendition.
+    url = re.sub(r"(ichef\.bbci\.co\.uk/(?:ace/standard|news))/\d+/", r"\1/800/", url)
+    return url if url.startswith(("https://", "http://")) else None
+
+
+def _published(entry):
+    for key in ("published_parsed", "updated_parsed"):
+        t = entry.get(key)
+        if t:
+            return time.strftime("%Y-%m-%dT%H:%M:%SZ", t), calendar.timegm(t)
+    return None, 0
+
+
+def parse_feed(raw, source):
+    parsed = feedparser.parse(raw)
+    out = []
+    for e in parsed.entries[:40]:
+        title = _clean(e.get("title"), 300)
+        link = e.get("link") or ""
+        if not title or not link.startswith(("https://", "http://")):
+            continue
+        published, ts = _published(e)
+        desc = _clean(e.get("summary") or e.get("description"))
+        out.append({
+            "source": {"name": source},
+            "title": title,
+            "description": desc if desc != title else "",
+            "url": link,
+            "urlToImage": _image(e),
+            "publishedAt": published,
+            "content": "",
+            "_ts": ts,
+            "mood": score_article(title, desc),
+        })
+    return out
+
+
+# -------------------------------------------------------------------- fetching
+def _fetch(url, source):
+    resp = session.get(url, timeout=(2.0, PER_FEED_TIMEOUT), stream=True)
+    resp.raise_for_status()
+    chunks, size = [], 0
+    for chunk in resp.iter_content(65536):
+        chunks.append(chunk)
+        size += len(chunk)
+        if size > MAX_FEED_BYTES:
+            break
+    resp.close()
+    items = parse_feed(b"".join(chunks), source)
+    # Cache here rather than in the caller, so a feed that finishes after the
+    # caller's deadline still warms the cache for the next visitor.
+    with _lock:
+        _cache[url] = (time.time(), items)
+    return items
+
+
+def _fresh(url):
+    hit = _cache.get(url)
+    return hit and time.time() - hit[0] < FEED_TTL
+
+
+def fetch_many(feeds, budget=FETCH_BUDGET):
+    """Return articles for [(source, url)], using cached copies where fresh."""
+    todo = {}
+    for source, url in feeds:
+        if not _fresh(url) and url not in todo:
+            todo[url] = _pool.submit(_fetch, url, source)
+    if todo:
+        done, _ = wait(todo.values(), timeout=budget)
+        for url, fut in todo.items():
+            if fut not in done:
+                log.info("Feed slow, skipped for this request: %s", url)
+            elif fut.exception():
+                log.info("Feed failed %s: %s", url, fut.exception())
+    articles = []
+    for _, url in feeds:
+        hit = _cache.get(url)
+        if hit:  # stale is better than nothing if a refresh failed
+            articles.extend(hit[1])
+    return articles
+
+
+def _key(title):
+    return " ".join(re.findall(r"[a-z0-9]+", title.lower())[:8])
+
+
+def _interleave(articles):
+    """Newest first, but rotate across sources so one outlet doesn't flood the page."""
+    by_source = {}
+    for a in sorted(articles, key=lambda a: a["_ts"], reverse=True):
+        by_source.setdefault(a["source"]["name"], []).append(a)
+    queues = sorted(by_source.values(), key=lambda q: q[0]["_ts"], reverse=True)
+    out = []
+    while queues:
+        for q in list(queues):
+            out.append(q.pop(0))
+            if not q:
+                queues.remove(q)
+    return out
+
+
+def _finalize(articles, interleave=True):
+    seen_urls, seen_titles, unique = set(), set(), []
+    for a in articles:
+        k = _key(a["title"])
+        if a["url"] in seen_urls or k in seen_titles:
+            continue
+        seen_urls.add(a["url"])
+        seen_titles.add(k)
+        unique.append(a)
+    ordered = _interleave(unique) if interleave else unique
+    return [{k: v for k, v in a.items() if k != "_ts"} for a in ordered][:MAX_PER_SECTION]
+
+
+def get_section(section):
+    section = resolve(section)
+    label, feeds = SECTIONS[section]
+    articles = _finalize(fetch_many(feeds))
+    return {"section": section, "label": label, "articles": articles, "mood": summarize_mood(articles)}
+
+
+def search(keyword):
+    """Search every section's feeds (cached, so usually free)."""
+    words = [w for w in re.findall(r"\w+", keyword.lower()) if len(w) > 1]
+    if not words:
+        return []
+    all_feeds = {url: (src, url) for _, feeds in SECTIONS.values() for src, url in feeds}
+    pool = fetch_many(list(all_feeds.values()))
+
+    def rank(a):
+        hay_t, hay_d = a["title"].lower(), (a["description"] or "").lower()
+        return sum(3 * (w in hay_t) + (w in hay_d) for w in words)
+
+    hits = [a for a in pool if all(w in (a["title"] + " " + (a["description"] or "")).lower() for w in words)]
+    if not hits:  # fall back to "any word" matching
+        hits = [a for a in pool if rank(a) > 0]
+    hits.sort(key=lambda a: (rank(a), a["_ts"]), reverse=True)
+    return _finalize(hits, interleave=False)

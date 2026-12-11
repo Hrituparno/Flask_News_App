@@ -13,7 +13,7 @@ import socket
 from collections import OrderedDict
 from urllib.parse import urljoin, urlparse
 
-import requests
+from .http import Deadline, session
 
 try:
     import trafilatura
@@ -22,11 +22,10 @@ except ImportError:  # pragma: no cover - optional at dev time
 
 log = logging.getLogger(__name__)
 
-FETCH_TIMEOUT = 6
-MAX_BYTES = 2_500_000
+FETCH_CAP = 2.5          # seconds of the 8 s request budget we're willing to spend here
+MAX_BYTES = 1_500_000
 MAX_REDIRECTS = 3
-MAX_CHARS = 12_000
-USER_AGENT = "Mozilla/5.0 (compatible; NewsFlashX/2.0; +https://github.com/Hrituparno/Flask_News_App)"
+MAX_CHARS = 10_000
 
 _cache = OrderedDict()
 _CACHE_SIZE = 128
@@ -50,15 +49,18 @@ def _is_public_url(url):
     return True
 
 
-def _download(url):
+def _download(url, deadline):
     for _ in range(MAX_REDIRECTS + 1):
+        if deadline.left() < 0.5:
+            return None
         if not _is_public_url(url):
             log.info("Refusing to fetch non-public URL: %s", url)
             return None
-        resp = requests.get(
+        t = deadline.timeout(FETCH_CAP)
+        resp = session.get(
             url,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
-            timeout=FETCH_TIMEOUT,
+            headers={"Accept": "text/html,application/xhtml+xml"},
+            timeout=(min(1.5, t), t),
             allow_redirects=False,
             stream=True,
         )
@@ -73,24 +75,28 @@ def _download(url):
         for chunk in resp.iter_content(65536):
             chunks.append(chunk)
             size += len(chunk)
-            if size > MAX_BYTES:
+            if size > MAX_BYTES or deadline.left() < 0.3:
                 break
         resp.close()
         return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
     return None
 
 
-def fetch_full_text(url):
-    """Return the article body as plain text, or None if it can't be extracted."""
+def fetch_full_text(url, deadline=None):
+    """Return the article body as plain text, or None if it can't be extracted in time."""
     if not url or trafilatura is None:
         return None
     if url in _cache:
         _cache.move_to_end(url)
         return _cache[url]
-    text = None
+    text, definitive = None, False
     try:
-        html = _download(url)
+        sub = Deadline(FETCH_CAP)
+        if deadline is not None:
+            sub.end = min(sub.end, deadline.end)
+        html = _download(url, sub)
         if html:
+            definitive = True
             text = trafilatura.extract(html, include_comments=False, include_tables=False, favor_precision=True)
             if text:
                 text = text.strip()[:MAX_CHARS]
@@ -99,13 +105,14 @@ def fetch_full_text(url):
     except Exception as exc:  # network errors, parser errors: degrade quietly
         log.info("Extraction failed for %s: %s", url, exc)
         text = None
-    _cache[url] = text
+    if text or definitive:  # don't remember timeouts: the next try may be faster
+        _cache[url] = text
     if len(_cache) > _CACHE_SIZE:
         _cache.popitem(last=False)
     return text
 
 
-def build_context(article):
+def build_context(article, deadline=None):
     """Combine what we know about an article into one grounding text.
 
     Returns (context_text, has_full_text).
@@ -115,7 +122,7 @@ def build_context(article):
     description = (article.get("description") or "").strip()
     snippet = (article.get("content") or "").split("[+")[0].strip()
 
-    full = None if article.get("demo") else fetch_full_text(article.get("url"))
+    full = None if article.get("demo") else fetch_full_text(article.get("url"), deadline)
 
     lines = [f"Headline: {title}"]
     if source:

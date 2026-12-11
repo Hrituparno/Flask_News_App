@@ -39,18 +39,19 @@ MAX_PER_SECTION = 60
 BBC = "https://feeds.bbci.co.uk/news"
 GUARDIAN = "https://www.theguardian.com"
 
-# (source name, feed URL)
+# (source name, feed URL). DW's /xml/ feeds are the media-RSS edition of its
+# /rdf/ feeds: same stories, plus <media:content> photos.
 SECTIONS = {
     "top": ("Top Stories", [
         ("BBC News", f"{BBC}/world/rss.xml"),
         ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml"),
-        ("DW", "https://rss.dw.com/rdf/rss-en-top"),
+        ("DW", "https://rss.dw.com/xml/rss-en-top"),
         ("NPR", "https://feeds.npr.org/1004/rss.xml"),
         ("The Guardian", f"{GUARDIAN}/world/rss"),
     ]),
     "business": ("Business", [
         ("BBC News", f"{BBC}/business/rss.xml"),
-        ("DW", "https://rss.dw.com/rdf/rss-en-bus"),
+        ("DW", "https://rss.dw.com/xml/rss-en-bus"),
         ("The Guardian", f"{GUARDIAN}/business/rss"),
     ]),
     "technology": ("Technology", [
@@ -73,7 +74,7 @@ SECTIONS = {
     ]),
     "sports": ("Sport", [
         ("BBC Sport", "https://feeds.bbci.co.uk/sport/rss.xml"),
-        ("DW", "https://rss.dw.com/rdf/rss-en-sports"),
+        ("DW", "https://rss.dw.com/xml/rss-en-sports"),
         ("The Guardian", f"{GUARDIAN}/sport/rss"),
     ]),
     # Regions: the international angle
@@ -83,7 +84,7 @@ SECTIONS = {
     ]),
     "europe": ("Europe", [
         ("BBC News", f"{BBC}/world/europe/rss.xml"),
-        ("DW", "https://rss.dw.com/rdf/rss-en-all"),
+        ("DW", "https://rss.dw.com/xml/rss-en-all"),
         ("The Guardian", f"{GUARDIAN}/world/europe-news/rss"),
     ]),
     "americas": ("Americas", [
@@ -120,11 +121,19 @@ def resolve(section):
 
 # --------------------------------------------------------------------- parsing
 _TAG = re.compile(r"<[^>]+>")
+_BLOCK_END = re.compile(r"</(?:p|div|li|h[1-6]|blockquote)\s*>|<br\s*/?>", re.I)
+_ENDS_SENTENCE = re.compile(r"[.!?…:;\"'”’)\]]$")
 
 
 def _clean(text, limit=320):
-    text = html.unescape(_TAG.sub(" ", text or ""))
-    text = re.sub(r"\s+", " ", text).strip()
+    """Plain text from feed HTML. Paragraph breaks become sentence breaks, so a
+    Guardian standfirst and its first paragraph don't run together
+    ("...win their support French prime minister...")."""
+    text = _BLOCK_END.sub("\n", text or "")
+    text = html.unescape(_TAG.sub(" ", text))
+    parts = [re.sub(r"\s+", " ", p).strip() for p in text.split("\n")]
+    parts = [p for p in parts if p]
+    text = " ".join(p if _ENDS_SENTENCE.search(p) or i == len(parts) - 1 else p + "." for i, p in enumerate(parts))
     if len(text) > limit:
         text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     return text

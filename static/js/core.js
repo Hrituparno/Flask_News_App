@@ -15,6 +15,7 @@
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const safeUrl = (u, fallback = '') => {
+    if (!u || typeof u !== 'string') return fallback; // null would otherwise become ".../null"
     try {
       const url = new URL(u, location.href);
       return ['http:', 'https:'].includes(url.protocol) ? url.href : fallback;
@@ -216,6 +217,51 @@
   }
   const decorateAll = () => document.querySelectorAll('.news-card').forEach(decorateCard);
 
+  // ------------------------------------------- lead photos for image-less stories
+  // Some feeds (Al Jazeera, a few DW items) carry no image. When such a card
+  // nears the viewport we ask /api/image for the article's og:image (CDN-cached
+  // for a day). The tinted placeholder stays until the photo has fully loaded.
+  const imageMemo = new Map();      // url -> image url | null (this session)
+  const imageQueue = [];
+  let imageActive = 0;
+
+  function pumpImages() {
+    while (imageActive < 3 && imageQueue.length && navigator.onLine) {
+      const { card, img } = imageQueue.shift();
+      const art = card._article;
+      if (!art || !img.isConnected) continue;
+      imageActive += 1;
+      const known = imageMemo.has(art.url)
+        ? Promise.resolve(imageMemo.get(art.url))
+        : fetch(`/api/image?url=${encodeURIComponent(art.url)}`)
+          .then((r) => (r.ok ? r.json() : {})).then((d) => d.image || null).catch(() => null);
+      known.then((src) => {
+        imageMemo.set(art.url, src);
+        const url = safeUrl(src);
+        if (!url) return;
+        const probe = new Image();
+        probe.decoding = 'async';
+        probe.onload = () => {
+          if (probe.naturalWidth < 40) return;      // tracking pixel / spacer
+          art.urlToImage = url;                     // modal, saved list and player reuse it
+          img.src = url;
+        };
+        probe.src = url;
+      }).finally(() => { imageActive -= 1; pumpImages(); });
+    }
+  }
+
+  const imageObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        imageObserver.unobserve(entry.target);
+        imageQueue.push({ card: entry.target, img: entry.target.querySelector('.news-image') });
+      });
+      pumpImages();
+    }, { rootMargin: '300px 0px' })
+    : null;
+
   // -------------------------------------------------------------- rendering
   function cardInner(art, featured) {
     const fallback = placeholder(art.source?.name);
@@ -271,6 +317,7 @@
     img.addEventListener('load', check);
     img.addEventListener('error', usePlaceholder, { once: true });
     if (img.complete && img.naturalWidth) check();
+    if (!safeUrl(art.urlToImage) && !art.demo && imageObserver) imageObserver.observe(card);
     decorateCard(card);
 
     const wrap = document.createElement('div');
@@ -299,12 +346,20 @@
   function renderMood() {
     const el = document.getElementById('moodGauge');
     if (!el) return;
-    const counts = { constructive: 0, neutral: 0, heavy: 0 };
-    state.feed.forEach((a) => { counts[a.mood?.label || 'neutral'] += 1; });
-    const total = state.feed.length;
+    // Stories loaded on this page (drives the "N hidden" note for the filter).
+    const loaded = { constructive: 0, neutral: 0, heavy: 0 };
+    state.feed.forEach((a) => { loaded[a.mood?.label || 'neutral'] += 1; });
+    // The gauge describes the whole section: use the server's totals across every
+    // story it fetched (e.g. 60), not just the first page on screen (20).
+    // Saved stories have no server summary, so they're counted locally.
+    const server = state.view !== 'bookmarks' && state.mood?.total ? state.mood : null;
+    const counts = server || loaded;
+    const total = server ? server.total : state.feed.length;
     el.hidden = !total;
     if (!total) return;
-    const index = Math.round(50 + 50 * (counts.constructive - counts.heavy) / total);
+    const index = server && Number.isFinite(server.index)
+      ? server.index
+      : Math.round(50 + 50 * (counts.constructive - counts.heavy) / total);
     const label = index >= 60 ? 'Upbeat' : index >= 45 ? 'Balanced' : index >= 30 ? 'Tense' : 'Heavy';
     el.querySelector('.mood-index').textContent = index;
     el.querySelector('.mood-label').textContent = label;
@@ -315,7 +370,7 @@
 
     const note = document.getElementById('filterNote');
     if (note) {
-      const hidden = state.constructive ? counts.heavy : 0;
+      const hidden = state.constructive ? loaded.heavy : 0;
       note.hidden = !hidden;
       note.textContent = hidden ? `${hidden} heavy ${hidden === 1 ? 'story' : 'stories'} hidden` : '';
     }
@@ -423,7 +478,7 @@
   }
 
   function showBookmarks({ push = true } = {}) {
-    state.view = 'bookmarks'; state.keyword = ''; state.hasMore = false;
+    state.view = 'bookmarks'; state.keyword = ''; state.hasMore = false; state.mood = null;
     state.feed = state.bookmarks.slice().reverse();
     renderFeed('Your Saved Stories');
     if (push) history.pushState({ view: 'bookmarks' }, '', '/bookmarks');

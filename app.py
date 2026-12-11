@@ -5,7 +5,7 @@ from collections import defaultdict, deque
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
-from services import extract, features, llm, news
+from services import extract, features, llm, news, og
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -38,18 +38,20 @@ FEED_CACHE = "public, max-age=120, s-maxage=900, stale-while-revalidate=3600"
 # Per serverless instance, so it's a speed bump rather than a wall.
 # ---------------------------------------------------------------------------
 AI_LIMIT = int(os.environ.get("AI_RATE_LIMIT_PER_MIN", "20"))
+IMAGE_LIMIT = 120  # image lookups are cheap and CDN-cached; keep them off the AI budget
 _hits = defaultdict(deque)
 
 
-def _rate_limited():
+def _rate_limited(bucket="ai", limit=None):
+    limit = AI_LIMIT if limit is None else limit
     ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "?").split(",")[0].strip()
     now = time.time()
     if len(_hits) > 5000:
         _hits.clear()
-    q = _hits[ip]
+    q = _hits[(bucket, ip)]
     while q and now - q[0] > 60:
         q.popleft()
-    if len(q) >= AI_LIMIT:
+    if len(q) >= limit:
         return True
     q.append(now)
     return False
@@ -270,6 +272,30 @@ def api_article():
     paragraphs = [p.strip() for p in (text or "").split("\n") if len(p.strip()) > 1]
     resp = jsonify({"url": url, "text": text, "paragraphs": paragraphs, "chars": len(text or "")})
     resp.headers["Cache-Control"] = READER_CACHE_HIT if text else READER_CACHE_MISS
+    return resp
+
+
+IMAGE_CACHE_HIT = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800"
+IMAGE_CACHE_MISS = "public, max-age=3600, s-maxage=21600"
+
+
+@app.route('/api/image')
+def api_image():
+    """Lead photo for a story whose feed had none (og:image). No AI.
+
+    Cards ask for this only when they scroll into view; Vercel's CDN shares
+    each answer with every reader for a day.
+    """
+    url = (request.args.get('url') or '').strip()[:2000]
+    if not url.startswith(('https://', 'http://')):
+        return _bad("Missing or invalid url")
+    if not news.is_known_article(url):
+        return _bad("Unknown story", 403)
+    if _rate_limited("image", IMAGE_LIMIT):
+        return _bad("Too many image lookups", 429)
+    image = og.lead_image(url)
+    resp = jsonify({"url": url, "image": image})
+    resp.headers["Cache-Control"] = IMAGE_CACHE_HIT if image else IMAGE_CACHE_MISS
     return resp
 
 

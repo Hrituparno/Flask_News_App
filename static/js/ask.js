@@ -37,7 +37,7 @@
     if (msg.role === 'assistant' && msg.mode) {
       const meta = document.createElement('div');
       meta.className = 'ai-meta';
-      meta.textContent = modeLabel(msg.mode, msg.full_text, msg.provider);
+      meta.textContent = modeLabel(msg.mode, msg.full_text, msg.provider, msg.model);
       el.appendChild(meta);
     }
     return el;
@@ -76,7 +76,7 @@
     try {
       const data = await api('/api/ask', { article: slim(asked), question, history });
       if (asked !== article) return; // user switched story mid-flight
-      messages.push({ role: 'assistant', content: data.answer, mode: data.mode, full_text: data.full_text, provider: data.provider });
+      messages.push({ role: 'assistant', content: data.answer, mode: data.mode, full_text: data.full_text, provider: data.provider, model: data.model });
     } catch (e) {
       if (asked === article) messages.pop(); // let them retry the same question
       $('chatInput').value = question;

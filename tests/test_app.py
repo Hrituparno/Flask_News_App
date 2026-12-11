@@ -91,11 +91,11 @@ def fake_llm(monkeypatch):
             "summary": ["One.", "Two.", "Three.", "Four."], "clickbait": "high", "clickbait_reason": "Teaser.",
             "signals": ["voted 7-2"], "tone": "Objective", "framing": "Straight.", "other_side": ["a", "b", "c", "d"],
             "missing_context": ["x"], "confidence": 140,
-        }, "groq"
+        }, "groq", "openai/gpt-oss-120b"
 
     def gen_text(system, turns, deadline=None):
         calls.append(("text", system, turns))
-        return "Answer from the article.", "groq"
+        return "Answer from the article.", "groq", "openai/gpt-oss-120b"
 
     monkeypatch.setattr(llm, "generate_json", gen_json)
     monkeypatch.setattr(llm, "generate_text", gen_text)
@@ -197,7 +197,7 @@ def test_briefing_endpoint_removed(client):
 def test_analyze_is_one_call_and_cleaned(client, fake_llm):
     data = client.post("/api/analyze", json={"article": ARTICLE}).get_json()
     assert len(fake_llm) == 1
-    assert data["mode"] == "ai" and data["provider"] == "groq"
+    assert data["mode"] == "ai" and data["provider"] == "groq" and data["model"] == "openai/gpt-oss-120b"
     assert len(data["summary"]) == 3 and data["clickbait"] == "High"
     assert data["confidence"] == 100 and len(data["other_side"]) == 3
     client.post("/api/analyze", json={"article": ARTICLE})
@@ -243,15 +243,15 @@ def test_groq_failure_falls_back_to_gemini(monkeypatch):
     def groq_429(*a, **k):
         raise llm.LLMError("groq HTTP 429")
     monkeypatch.setattr(llm, "_groq", groq_429)
-    monkeypatch.setattr(llm, "_gemini", lambda *a, **k: '{"ok": true}')
-    assert llm.generate_json("s", "p") == ({"ok": True}, "gemini")
+    monkeypatch.setattr(llm, "_gemini", lambda *a, **k: ('{"ok": true}', "gemini-flash-latest"))
+    assert llm.generate_json("s", "p") == ({"ok": True}, "gemini", "gemini-flash-latest")
 
 
 def test_bad_json_from_groq_falls_back(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "g")
     monkeypatch.setenv("GEMINI_API_KEY", "m")
-    monkeypatch.setattr(llm, "_groq", lambda *a, **k: "not json at all")
-    monkeypatch.setattr(llm, "_gemini", lambda *a, **k: '```json\n{"ok": 1}\n```')
+    monkeypatch.setattr(llm, "_groq", lambda *a, **k: ("not json at all", "openai/gpt-oss-120b"))
+    monkeypatch.setattr(llm, "_gemini", lambda *a, **k: ('```json\n{"ok": 1}\n```', "gemini-flash-latest"))
     assert llm.generate_json("s", "p")[1] == "gemini"
 
 
@@ -264,7 +264,7 @@ def test_no_fallback_when_budget_is_spent(monkeypatch):
         used.append("groq")
         raise llm.LLMError("timed out")
     monkeypatch.setattr(llm, "_groq", fail)
-    monkeypatch.setattr(llm, "_gemini", lambda *a, **k: used.append("gemini") or "{}")
+    monkeypatch.setattr(llm, "_gemini", lambda *a, **k: used.append("gemini") or ("{}", "g"))
     with pytest.raises(llm.LLMError):
         llm.generate_json("s", "p", deadline=Deadline(1.0))
     assert used == ["groq"]
@@ -274,9 +274,9 @@ def test_provider_timeouts_respect_budget(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "g")
     seen = {}
 
-    def capture(system, turns, want_json, timeout):
+    def capture(system, turns, want_json, timeout, deadline=None):
         seen["t"] = timeout
-        return "{}"
+        return "{}", "openai/gpt-oss-120b"
     monkeypatch.setattr(llm, "_groq", capture)
     llm.generate_json("s", "p", deadline=Deadline(3.0))
     assert seen["t"] <= 3.0

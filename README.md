@@ -15,7 +15,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | Key | Needed? | Get it |
 |---|---|---|
 | — | **News needs no key** | Publisher RSS feeds |
-| `GROQ_API_KEY` | Recommended (main AI) | [console.groq.com/keys](https://console.groq.com/keys), free, no card |
+| `GROQ_API_KEY` | Recommended (main AI: `openai/gpt-oss-120b`, falling back to `openai/gpt-oss-20b`) | [console.groq.com/keys](https://console.groq.com/keys), free, no card |
 | `GEMINI_API_KEY` | Optional backup AI | [aistudio.google.com/apikey](https://aistudio.google.com/apikey), free, no card |
 | `NEWSAPI_KEY` | Optional, local development only | [newsapi.org](https://newsapi.org/register) |
 
@@ -30,6 +30,7 @@ With no AI key, every AI feature falls back to an offline estimate that is clear
   3. **Browser LocalStorage:** analyses and chats expire after 24 hours, and old entries are cleared on every visit.
 - **One AI call per analysis.** A single JSON prompt returns the summary, clickbait rating, tone, the other side and missing context together.
 - **Smooth scrolling (aiming for 60fps).** Blur is used only on the navbar, modal and player. Animations move elements rather than repaint them. Off-screen cards are skipped until you scroll to them (`content-visibility`). Images lazy-load, with gradient placeholders tinted per source.
+- **Free AI quota.** Groq's free plan for `gpt-oss-120b` is 30 requests/min, 1,000/day, 8K tokens/min and 200K tokens/day. Each analysis sends at most ~6,000 characters of article text and asks for low reasoning effort, so it uses roughly 3K tokens, which works out to about 60 fresh analyses a day before Gemini takes over. Cached repeats are free. Override the model with `GROQ_MODEL`.
 - **Rate limit.** 20 AI requests per minute per visitor (adjust with `AI_RATE_LIMIT_PER_MIN`) protects your free quota.
 
 ## Local setup

@@ -112,7 +112,7 @@ def fetch_full_text(url, deadline=None):
     return text
 
 
-def build_context(article, deadline=None):
+def build_context(article, deadline=None, max_chars=MAX_CHARS):
     """Combine what we know about an article into one grounding text.
 
     Returns (context_text, has_full_text).
@@ -130,6 +130,8 @@ def build_context(article, deadline=None):
     if description:
         lines.append(f"Standfirst: {description}")
     if full:
+        if len(full) > max_chars:
+            full = full[:max_chars].rsplit(" ", 1)[0] + " […]"
         lines.append(f"Article text:\n{full}")
     elif snippet and snippet not in description:
         lines.append(f"Snippet: {snippet}")

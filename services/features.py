@@ -135,18 +135,32 @@ def heuristic_analysis(article):
     }
 
 
+# Keep the prompt small: Groq's free plan allows 8K tokens/minute and 200K/day
+# per model, and reasoning tokens count too. ~6,000 chars is about 1,500 tokens.
+CONTEXT_CHARS = 6000
+
+
+def _as_list(value):
+    """Models sometimes return a bulleted string instead of an array."""
+    if isinstance(value, str):
+        parts = re.split(r"\n+|(?:^|\s)[-•*]\s+|(?:^|\s)\d+[.)]\s+", value)
+        return [p for p in (x.strip(" -•*") for x in parts) if p]
+    if isinstance(value, dict):
+        return [str(v) for v in value.values()]
+    return list(value or [])
+
+
 def _clean_analysis(data):
     def lst(key, n, max_len=320):
-        items = data.get(key) or []
-        if isinstance(items, str):
-            items = [items]
+        items = _as_list(data.get(key))
         return [str(i).strip()[:max_len] for i in items if str(i).strip()][:n]
 
     try:
         conf = max(0, min(100, int(data.get("confidence", 60))))
     except (TypeError, ValueError):
         conf = 60
-    bait = str(data.get("clickbait") or "").capitalize()
+    bait = str(data.get("clickbait") or "").strip().capitalize()
+    bait = {"Med": "Medium", "Moderate": "Medium", "None": "Low", "Minimal": "Low"}.get(bait, bait)
     return {
         "summary": lst("summary", 3),
         "clickbait": bait if bait in LEVELS else "Medium",
@@ -165,12 +179,13 @@ def analyze(article):
     if key in _cache:
         return {**_cache[key], "cached": True}
     deadline = Deadline()
-    context, full = build_context(article, deadline)
+    context, full = build_context(article, deadline, max_chars=CONTEXT_CHARS)
     try:
-        data, provider = llm.generate_json(ANALYZE_SYSTEM, context, ANALYZE_SCHEMA, deadline)
-        result = {**_clean_analysis(data), "mode": "ai", "provider": provider, "full_text": full}
+        data, provider, model = llm.generate_json(ANALYZE_SYSTEM, context, ANALYZE_SCHEMA, deadline)
+        result = {**_clean_analysis(data), "mode": "ai", "provider": provider, "model": model, "full_text": full}
         if not result["summary"]:
-            raise llm.LLMError("empty summary")
+            # Keep the AI's analysis; borrow the summary from the article itself.
+            result["summary"] = heuristic_analysis(article)["summary"]
         _remember(key, result)
         return result
     except llm.LLMError as exc:
@@ -205,7 +220,7 @@ def heuristic_answer(article, question):
 
 def ask(article, question, history):
     deadline = Deadline()
-    context, full = build_context(article, deadline)
+    context, full = build_context(article, deadline, max_chars=CONTEXT_CHARS)
     turns = []
     for msg in history[-6:]:
         role = "model" if msg.get("role") == "assistant" else "user"
@@ -216,8 +231,8 @@ def ask(article, question, history):
         turns.pop(0)
     turns.append(("user", question))
     try:
-        answer, provider = llm.generate_text(ASK_SYSTEM.format(context=context), turns, deadline)
-        return {"answer": answer, "mode": "ai", "provider": provider, "full_text": full}
+        answer, provider, model = llm.generate_text(ASK_SYSTEM.format(context=context), turns, deadline)
+        return {"answer": answer, "mode": "ai", "provider": provider, "model": model, "full_text": full}
     except llm.LLMError as exc:
         log.info("ask fallback: %s", exc)
         return {"answer": heuristic_answer(article, question), "mode": _mode_for_failure(), "full_text": full}

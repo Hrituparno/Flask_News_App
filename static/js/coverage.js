@@ -1,0 +1,76 @@
+/* NewsFlash X — Compare Coverage.
+ * Shows every outlet that reported the same event (clustered server-side by
+ * keyword/entity overlap, no AI) and highlights the words each one chose that
+ * the others didn't: a quick, free look at framing differences. */
+(() => {
+  'use strict';
+  const NF = window.NF;
+  const { esc, timeAgo, safeUrl } = NF;
+
+  const STOP = new Set(('a an the and or but of in on at to for from by with as is are was were be been it its this that ' +
+    'after over amid into about says said say new how why what who will has have had not no his her their they we you ' +
+    'out up more than just one two vs via between know where when while could would should before into against ' +
+    'live latest update updates watch video here there next first last').split(' '));
+  const norm = (w) => w.toLowerCase().replace(/['’]s$/, '').replace(/[^a-z0-9.%-]/g, '');
+
+  function wordsOf(title) {
+    return (title.match(/[\p{L}\p{N}][\p{L}\p{N}'’.%-]*/gu) || []).map(norm).filter((w) => w.length > 2 && !STOP.has(w));
+  }
+
+  // Wrap words that appear in this headline but in no other outlet's headline.
+  function highlight(title, uniqueSet) {
+    return esc(title).replace(/[\p{L}\p{N}][\p{L}\p{N}'’.%-]*/gu, (w) => (uniqueSet.has(norm(w)) ? `<mark>${w}</mark>` : w));
+  }
+
+  function render(article) {
+    const box = document.getElementById('coverageSection');
+    if (!box) return;
+    const others = article.coverage || [];
+    if (!others.length) { box.hidden = true; box.innerHTML = ''; return; }
+
+    const versions = [article, ...others];
+    const sets = versions.map((v) => new Set(wordsOf(v.title)));
+    const counts = new Map();
+    sets.forEach((set) => set.forEach((w) => counts.set(w, (counts.get(w) || 0) + 1)));
+    const shared = [...counts].filter(([, n]) => n === versions.length).map(([w]) => w).slice(0, 8);
+
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="coverage-head">
+        <span class="coverage-kicker">🗞️ Compare coverage · ${versions.length} outlets</span>
+        ${shared.length ? `<span class="coverage-common">All mention: ${shared.map((w) => `<span>${esc(w)}</span>`).join('')}</span>` : ''}
+      </div>
+      <div class="coverage-grid">
+        ${versions.map((v, i) => {
+          const unique = new Set([...sets[i]].filter((w) => counts.get(w) === 1));
+          return `<article class="coverage-card ${i === 0 ? 'is-current' : ''}" data-index="${i}">
+            <div class="coverage-meta"><span class="coverage-source">${esc(v.source?.name || 'News')}</span>
+              <span>${esc(timeAgo(v.publishedAt))}</span>${i === 0 ? '<span class="coverage-you">reading</span>' : ''}</div>
+            <h6>${highlight(v.title, unique)}</h6>
+            ${v.description ? `<p>${esc(v.description)}</p>` : ''}
+            <div class="coverage-actions">
+              ${i === 0 ? '' : '<button type="button" class="btn btn-sm btn-glass" data-open>Open here</button>'}
+              <a class="btn btn-sm btn-link" href="${esc(safeUrl(v.url, '#'))}" target="_blank" rel="noopener noreferrer">${esc(v.source?.name || 'Source')} ↗</a>
+            </div>
+          </article>`;
+        }).join('')}
+      </div>
+      <p class="ai-meta mt-2 mb-0">Matched by shared keywords and names, no AI. <mark>Highlighted</mark> words appear in only that outlet's headline.</p>`;
+
+    box.querySelectorAll('[data-open]').forEach((btn) => btn.addEventListener('click', () => {
+      const i = Number(btn.closest('.coverage-card').dataset.index);
+      const picked = versions[i];
+      // Re-open with the chosen outlet as the main story; the rest become its coverage.
+      NF.openArticle({
+        ...picked,
+        coverage: versions.filter((_, j) => j !== i).map((v) => ({
+          source: v.source, title: v.title, description: v.description, url: v.url,
+          urlToImage: v.urlToImage, publishedAt: v.publishedAt,
+        })),
+        sources_count: article.sources_count,
+      }, { focus: 'coverage' });
+    }));
+  }
+
+  document.addEventListener('nf:article-open', (e) => render(e.detail.article));
+})();

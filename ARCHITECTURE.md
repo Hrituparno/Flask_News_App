@@ -120,6 +120,17 @@ flowchart LR
 - **Safety:** feed text is escaped by Jinja, and links pass a `safe_url` filter, so a `javascript:` URL in a feed becomes `#` (tested). Ids must be 10 hex characters before any lookup.
 - **Share button** (`share.js`): the phone's share sheet, else copy to clipboard, in the story pop-up and on the page.
 
+### 3.4e News archive: 30 days in a free Neon Postgres database
+- **Why:** RSS feeds only remember a day or two. The archive keeps every story group for 30 days, which unlocks story pages that outlive the feeds, a **"How this developed"** timeline, **search across 30 days**, and **Follow across days**.
+- **Writing:** `scripts/snapshot.py` runs on GitHub Actions every 30 minutes (at :07 and :37; GitHub delays jobs scheduled on the hour). It fetches every feed, groups stories exactly as the site does, and saves them in **one transaction with about 6 round trips** (`executemany`, not a query per story). It's safe to run twice: articles are keyed by a hash of their link. Anything older than 30 days is deleted, which keeps the free tier's 0.5 GB with room to spare (about 1,500 new reports a day).
+- **A story keeps one identity.** Each article belongs to exactly one group. A snapshot reuses the group most of its articles already belong to (ties go to the older group), so a story's history accumulates under one id as outlets join and its lead headline changes. That is what lets the timeline say "BBC News changed its deaths figure: 11 → 14".
+- **Figures over time:** a `figures` row is written only when an outlet's figure for a metric changes, so the table stays small and every row is news.
+- **Search:** Postgres full-text search (a generated `tsvector`, headline weighted above summary, GIN index). Results already in the live feeds are skipped; the rest are added below them as "N from the past 30 days".
+- **The site never waits on it.** Every read runs in a worker thread with a **1.5 s budget** and returns `None` on any failure: no `DATABASE_URL`, a sleeping database (Neon scales to zero), or a network error. Callers then fall back to the live feeds. After a failure the archive is **skipped for 60 seconds** (a circuit breaker), so a down database costs one slow request, not every request; a test points it at a blackholed address and checks both. One connection per warm function, through Neon's pooler, with prepared statements off (PgBouncer).
+- **Tested against real Postgres**, not mocks: CI starts a Postgres 17 service (Neon runs 17), and 16 tests cover snapshots, identity across snapshots, figure history, retention, search, Follow across days, the story page from the archive, and the site working with the database down.
+- **Secrets:** the database address lives only in Vercel's and GitHub's secret stores; it was never in chat, code or logs.
+- **Also caught by lint while building this:** an invalid `\s` escape in the Phase 1 India word list (a warning in Python 3.12, a future syntax error).
+
 ### 3.5 Analysis that works with or without AI
 - **No key (the default):** `smart.py` reads the full article and is purely *extractive and counted*, so it cannot invent facts:
   - the 5 most central sentences (3 for short pages), quoted exactly and kept in article order
@@ -180,7 +191,7 @@ The project uses three different approaches, and the choice for each is the poin
 
 ## 4. Testing
 
-- **345 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
+- **361 pytest tests (16 against a real Postgres) + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
 - **20 browser tests** (`tests/e2e`, a second CI job) run the real app in Chromium with sample feeds and a stand-in model. They cover keyboard use, Analyze, Escape, ✨ Ask, Follow, offline mode, 5 screen widths, zero Content Security Policy violations, and an **axe** accessibility check in light and dark mode. The first run found white-on-indigo buttons at 4.46:1 contrast (fixed to 6.3:1). CI's slower browser also caught a race: the 🔔 bell appeared only after the server answered. Adding the Blindspots page made axe catch a page note at 4.3:1 contrast.
 - **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
@@ -208,6 +219,6 @@ The project uses three different approaches, and the choice for each is the poin
 | Sources | 12 publishers (5 global, 7 Indian), 42 feeds across 13 sections + GDELT worldwide search |
 | Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
 | AI calls per analysis | **1** with a key, **0** without; cached 24 h |
-| Tests | **345** pytest + **7** Node + **20** browser (Chromium, axe), no network |
+| Tests | **361** pytest + **7** Node + **20** browser (Chromium, axe), no network |
 | Function runs per page view | **1** (was ~11 before static files moved to the CDN) |
 | On-device model | all-MiniLM-L6-v2 (quantised), ~23 MB once, cached |

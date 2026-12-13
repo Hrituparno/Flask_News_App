@@ -42,8 +42,12 @@ def site(monkeypatch):
 
     def fetch(base, path, timeout=None):
         resp = client.get(path)
-        return resp.status_code, 0.05, resp.get_data(as_text=True)
+        return resp.status_code, 0.05, resp.get_data().decode("utf-8", "replace")   # like the real fetch
     monkeypatch.setattr(smoke_check, "fetch", fetch)
+    # Three sample stories make one quiz question, and their fixed dates must not age out of it.
+    from services import quiz
+    monkeypatch.setattr(smoke_check, "MIN_QUIZ", 1)
+    monkeypatch.setattr(quiz, "MAX_AGE_SECONDS", 10 ** 9)
     return client
 
 

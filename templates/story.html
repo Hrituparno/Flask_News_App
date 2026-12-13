@@ -23,6 +23,9 @@
     {% if outlets|length > 1 %}{{ outlets|length }} outlets{% else %}{{ story.source.name }}{% endif %}
     {% if story.publishedAt %} · {{ story.publishedAt|ist }}{% endif %}
   </p>
+  {% if archived %}
+  <p class="story-archived" role="note">📚 From the archive: this story has left today's feeds{% if last_seen %} (last reported {{ last_seen|ist }}){% endif %}. NewsFlash keeps 30 days.</p>
+  {% endif %}
   <h1 id="storyTitle" class="story-title">{{ story.title }}</h1>
   {% if summary %}<p class="story-dek">{{ summary }}</p>{% endif %}
 
@@ -92,6 +95,24 @@
         {% for c in g.choices %}{{ c.source }} said “{{ c.words|join('”, “') }}”{{ '; ' if not loop.last }}{% endfor %}</li>
       {% endfor %}
     </ul>
+  </section>
+  {% endif %}
+
+  {% if timeline %}
+  <section class="story-section" aria-labelledby="devTitle">
+    <h2 id="devTitle">🕒 How this developed</h2>
+    <ol class="story-timeline">
+      {% for e in timeline %}
+      <li class="tl-{{ e.kind }}">
+        <time datetime="{{ e.at }}">{{ e.at|ist }}</time>
+        {% if e.kind == 'figure' %}
+        <span><strong>{{ e.source }}</strong> changed its {{ e.metric }} figure: {{ e['from'] }} → <strong>{{ e.to }}</strong></span>
+        {% else %}
+        <span><strong>{{ e.source }}</strong> reported: <a href="{{ e.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ e.title }}</a></span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
   </section>
   {% endif %}
 

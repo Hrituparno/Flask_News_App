@@ -1,0 +1,35 @@
+name: News archive snapshot
+
+# Every 30 minutes: fetch every feed, group stories, save them to the Neon
+# archive (services/archive.py). Safe to run twice; keeps 30 days.
+on:
+  schedule:
+    - cron: "7,37 * * * *"     # off the hour: GitHub delays jobs scheduled at :00
+  workflow_dispatch:
+  push:                        # TEMPORARY: proves the pipeline on this branch before merge; removed before the PR
+    branches: [phase4/archive]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Save a snapshot
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GDELT_ENABLED: "0"
+        run: python scripts/snapshot.py

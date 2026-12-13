@@ -1418,3 +1418,15 @@ body.dark-mode .quiz-review-src, body.dark-mode .quiz-explain a:not(.btn) { colo
 body.dark-mode .story-back, body.dark-mode .story-kicker { color: #a5b4fc; }
 body.dark-mode .story-reports li { background: rgba(148, 163, 184, 0.08); border-left-color: #a5b4fc; }
 body.dark-mode .story-flag { background: #78350f; color: #fef3c7; }
+/* Archive (Phase 4) */
+.story-archived { padding: 0.6rem 0.9rem; border-radius: 12px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(180, 83, 9, 0.25); font-size: 0.92rem; }
+.story-timeline { list-style: none; padding: 0 0 0 1.1rem; margin: 0; border-left: 2px solid rgba(79, 70, 229, 0.3); display: grid; gap: 0.7rem; }
+.story-timeline li { position: relative; display: grid; gap: 0.1rem; font-size: 0.95rem; }
+.story-timeline li::before { content: ""; position: absolute; left: -1.5rem; top: 0.35rem; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--primary-strong); }
+.story-timeline li.tl-figure::before { background: #b45309; }
+.story-timeline time { font-size: 0.8rem; font-weight: 700; color: var(--primary-strong); }
+.story-timeline a { color: inherit; }
+body.dark-mode .story-archived { background: rgba(245, 158, 11, 0.1); border-color: rgba(251, 191, 36, 0.3); }
+body.dark-mode .story-timeline time { color: #a5b4fc; }
+body.dark-mode .story-timeline li::before { background: #a5b4fc; }
+body.dark-mode .story-timeline li.tl-figure::before { background: #fbbf24; }

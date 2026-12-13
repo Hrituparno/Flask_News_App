@@ -12,6 +12,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | 🌱 **Constructive filter + Global Mood** | One switch hides doomscroll stories and lifts breakthroughs, science and solutions. A gauge shows the feed's mood. | 0 (keyword scoring) |
 | 🎧 **Commute audio** | A hands-free playlist read by your device's own voice, using AI summaries where they exist | 0 (Web Speech API) |
 | 🗞️ **Compare Coverage** | Stories several outlets are covering are grouped into one card with a *Covered by N sources* pill. Open it to see each outlet's headline side by side, with the words only that outlet chose highlighted. | 0 (keyword + name overlap) |
+| 📚 **30-day news archive** | Every 30 minutes a GitHub Action saves every story group to a free Neon Postgres database. Story pages keep working after a story leaves the feeds, show **how it developed** (new reports, figures that changed: "deaths 11 → 14"), search covers the **past 30 days**, and Follow keeps up even when a story's headline changes. The site never waits on it: 1.5 s budget, then the live feeds. | 0 (Neon free tier) |
 | 🔗 **Share a story** | Every story has its own page (`/story/…`) showing how each outlet reported it, the numbers check and the coverage lens, readable even without JavaScript. Shared on WhatsApp or X, it shows a preview image drawn for that story: the headline plus badges like "Deaths: 11 vs 14" or "Only Indian outlets". | 0 (Pillow) |
 | 🎯 **Current Affairs mode** | A daily 10-question quiz built from today's headlines (figures, rates like the repo rate, and names), each answer checked word for word against its source and shown with the outlet and link. Streak and best score, plus a **glossary of 164** economy, banking and government terms highlighted inside stories. Built for banking-exam aspirants. | 0 (rules, no AI) |
 | 🔦 **Blindspots: India vs the world** | Every story group shows which **Indian** and **international** outlets covered it and **who reported first**. The Blindspots page lists one-sided stories: ones only Indian outlets carry, and India stories only international outlets carry. | 0 (publisher tags + feed timestamps) |
@@ -87,6 +88,9 @@ Check a deployed site against today's real news with `python scripts/smoke_check
 app.py                  Routes, CDN cache headers, rate limit
 services/news.py        RSS engine: parallel fetch, 15-min cache, dedupe, source rotation, search
 services/cluster.py     Compare Coverage clustering (signatures, star clustering, no AI)
+services/archive.py     30-day news archive (Neon Postgres): snapshots, timelines, search, Follow
+scripts/snapshot.py     Saves a snapshot every 30 minutes (GitHub Actions)
+db/schema.sql           Archive tables
 services/story.py       Shareable story pages: ids, lookup, fallback for stories that left the feeds
 services/story_image.py 1200×630 preview image per story (Pillow)
 services/quiz.py        Current Affairs quiz: questions from headlines, answer check

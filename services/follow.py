@@ -30,6 +30,14 @@ def _seed(story):
     })
 
 
+def _stamp(iso):
+    from datetime import datetime
+    try:
+        return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp())
+    except (AttributeError, ValueError):
+        return 0
+
+
 def latest_figures(articles):
     """{metric: {value, figure, source, publishedAt}} from the newest report of each metric.
 
@@ -48,8 +56,14 @@ def latest_figures(articles):
     return figures
 
 
-def check(follows, pool):
-    """[{id, new: [...], matches, changes: [...], figures: {...}}] for each followed story."""
+def check(follows, pool, archived=None):
+    """[{id, new: [...], matches, changes: [...], figures: {...}}] for each followed story.
+
+    `archived` ({follow id: [reports]}) adds every report the news archive filed
+    under the followed story's group, however its headline changed and however
+    old the follow is: "tiger escapes" still finds "tiger captured after 8 days".
+    """
+    archived = archived or {}
     for a in pool:
         ensure_signature(a)
     df = {}
@@ -65,6 +79,11 @@ def check(follows, pool):
         matches, urls = [], set()
         for a in pool:
             if a["url"] not in urls and similar(seed, a, rare):
+                matches.append(a)
+                urls.add(a["url"])
+        for a in archived.get(story.get("id"), []):
+            if a["url"] not in urls:
+                a.setdefault("_ts", _stamp(a.get("publishedAt")))
                 matches.append(a)
                 urls.add(a["url"])
         matches.sort(key=lambda a: a.get("_ts", 0), reverse=True)

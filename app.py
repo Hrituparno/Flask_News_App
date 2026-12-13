@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from flask import Flask, jsonify, make_response, redirect, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from services import extract, features, follow, glossary, llm, news, og, quiz, story
+from services import archive, extract, features, follow, glossary, llm, news, og, quiz, story
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -177,6 +177,12 @@ def search_view(keyword, page, is_ajax):
     if not keyword:
         return _bad("Missing search term")
     results, world = load_search(keyword)
+    live_urls = {a["url"] for a in results} | {c["url"] for a in results for c in a.get("coverage") or []}
+    past = archive.search(keyword, exclude_urls=live_urls) or []   # None (no archive) -> nothing extra
+    for a in past:
+        a.setdefault("mood", score_article(a.get("title"), a.get("description")))
+        a["slug"] = story.slug(a["title"])
+    results = results + past
     items, has_more = _page(results, page)
     outlets = {a["source"]["name"] for a in results} | {
         c["source"]["name"] for a in results for c in a.get("coverage") or []}
@@ -185,6 +191,7 @@ def search_view(keyword, page, is_ajax):
     stories = f"{len(results)} {'story' if len(results) == 1 else 'stories'}"
     sources = f"{len(outlets)} {'outlet' if len(outlets) == 1 else 'outlets'}"
     note = (f"{stories} from {sources}"
+            + (f" · {len(past)} from the past {archive.RETENTION_DAYS} days" if past else "")
             + (f" · {from_world} found worldwide via GDELT" if from_world else "")
             ) if results else ""
     payload = {"articles": items, "heading": f"Results for “{keyword}”", "has_more": has_more,
@@ -432,8 +439,10 @@ STORY_IMAGE_CACHE = "public, max-age=3600, s-maxage=86400"
 @app.route('/story/<sid>/<slug>')
 def story_page(sid, slug=""):
     found = story.find(sid)
+    if found is None and story.is_id(sid):
+        found = archive.find_story(sid)        # left the feeds, but the archive keeps 30 days
     if found is None:
-        # Left the feeds: the slug's words may still find the same event today.
+        # Not in the archive either: the slug's words may still find the same event today.
         match = story.best_match(slug) if slug else None
         if match is not None:
             return redirect(story.path(match), code=302)
@@ -444,6 +453,12 @@ def story_page(sid, slug=""):
         resp.headers["X-Robots-Tag"] = "noindex"
         return resp
     data = story.view(found)
+    events = found.get("timeline")
+    if events is None and not found.get("archived"):
+        events = archive.story_timeline(sid)
+    data["timeline"] = events if events and story.worth_a_timeline(events) else None
+    data["archived"] = bool(found.get("archived"))
+    data["last_seen"] = found.get("lastSeen")
     data["canonical"] = story.path(found)
     data["image"] = f"{data['canonical'].rsplit('/', 1)[0]}/image.png?v={found.get('sources_count', 1)}"
     initial = {"view": "story", "article": found}
@@ -455,7 +470,7 @@ def story_page(sid, slug=""):
 
 @app.route('/story/<sid>/image.png')
 def story_image_png(sid):
-    found = story.find(sid)
+    found = story.find(sid) or (archive.find_story(sid) if story.is_id(sid) else None)
     if found is None:
         return redirect(url_for('static', filename='img/og-image.png', v=ASSET_VERSION), code=302)
     from services import story_image   # Pillow loads only for preview images
@@ -530,7 +545,10 @@ def api_follow_check():
         return _bad("Nothing to check.")
     if _rate_limited("follow", 30):
         return _bad("Too many checks. Try again in a minute.", 429)
-    return jsonify({"stories": follow.check(follows, news.fetch_all_feeds())})
+    seen = [u for f in follows for u in f["seen"]]
+    by_url = archive.follow_members(seen) or {}             # None (no archive) -> live feeds only
+    archived = {f["id"]: [a for u in f["seen"] for a in by_url.get(u, [])] for f in follows}
+    return jsonify({"stories": follow.check(follows, news.fetch_all_feeds(), archived=archived)})
 
 
 @app.route('/api/status')
@@ -538,6 +556,8 @@ def status():
     # ?check=1 fetches every feed first (each is cached for 15 min), so the
     # report covers all of them rather than only those this instance has used.
     extra = {}
+    if archive.enabled():
+        extra["archive"] = archive.status() or {"error": "unreachable"}
     if request.args.get("check") == "1":
         news.fetch_all_feeds()
         corpus = news.corpus()   # what /api/corpus sends phones before the first on-device search

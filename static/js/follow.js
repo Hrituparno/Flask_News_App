@@ -46,7 +46,10 @@
   function updateBadge() {
     const list = follows();
     const total = list.reduce((n, f) => n + unread(results.get(f.id)), 0);
-    document.querySelectorAll('[data-follow="open"]').forEach((b) => { b.hidden = !list.length; });
+    document.querySelectorAll('[data-follow="open"]').forEach((b) => {
+      b.hidden = !list.length;
+      b.setAttribute('aria-label', total ? `Followed stories, ${total} ${total === 1 ? 'update' : 'updates'}` : 'Followed stories');
+    });
     document.querySelectorAll('.follow-count').forEach((el) => {
       el.textContent = total || '';
       el.hidden = !total;

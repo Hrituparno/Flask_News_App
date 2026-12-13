@@ -3,6 +3,7 @@
 :root {
   /* Premium Color Palette */
   --primary: #6366f1;
+  --primary-strong: #4f46e5;  /* white text on it: 6.3:1 (WCAG AA); on --primary only 4.5:1 */
   --primary-glow: rgba(99, 102, 241, 0.4);
   --secondary: #8b5cf6;
   --accent: #f43f5e;
@@ -117,7 +118,7 @@ body.dark-mode {
 
 .category-link:hover,
 .category-link.active {
-  background: var(--primary);
+  background: var(--primary-strong);
   color: #fff;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px var(--primary-glow);
@@ -316,7 +317,7 @@ body.dark-mode {
   border-radius: 2rem;
   font-weight: 600;
   transition: var(--t-fast);
-  background: var(--primary);
+  background: var(--primary-strong);
   border: none;
   color: #fff;
 }
@@ -439,7 +440,7 @@ body.navigating #page-skeleton {
   right: 0;
   padding: 3rem;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent);
-  z-index: 2;
+  z-index: 11; /* above the image gradient (z 5) now that cards are paint-contained */
 }
 
 /* Section Header */
@@ -466,15 +467,19 @@ body.navigating #page-skeleton {
 }
 
 /* Article Modal Customization */
+/* Near-opaque: at 72% glass the page's buttons showed through behind the text */
 .modal-content.glass {
+  position: relative;
   border-radius: 1.5rem;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--text-light);
+  background: rgba(248, 250, 252, 0.97);
 }
 
 .dark-mode .modal-content.glass {
   color: var(--text-dark);
+  background: rgba(30, 41, 59, 0.97);
 }
 
 .modal-header {
@@ -622,10 +627,10 @@ html.pre-dark body { background-color: var(--bg-dark); }
   font-weight: 600;
   background: rgba(99, 102, 241, 0.08);
   border: 1px solid rgba(99, 102, 241, 0.25);
-  color: var(--primary);
+  color: var(--primary-strong);
   transition: var(--t-fast);
 }
-.btn-glass:hover { background: rgba(99, 102, 241, 0.16); color: var(--primary); transform: translateY(-1px); }
+.btn-glass:hover { background: rgba(99, 102, 241, 0.16); color: var(--primary-strong); transform: translateY(-1px); }
 .btn-glass.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .dark-mode .btn-glass { color: #c7d2fe; background: rgba(129, 140, 248, 0.12); border-color: rgba(129, 140, 248, 0.25); }
 .dark-mode .btn-glass:hover { color: #fff; }
@@ -641,8 +646,6 @@ html.pre-dark body { background-color: var(--bg-dark); }
 
 /* ---------- Modal ---------- */
 /* Nested backdrop blurs don't stack, so the modal needs a denser glass to stay readable. */
-.modal-content.glass { position: relative; background: rgba(255, 255, 255, 0.95); }
-.dark-mode .modal-content.glass { background: rgba(30, 41, 59, 0.96); }
 .modal .btn-ai { border-radius: 2rem; }
 .dark-mode .modal-content .btn-close { filter: invert(1) grayscale(1) brightness(2); }
 
@@ -778,9 +781,11 @@ html.pre-dark body { background-color: var(--bg-dark); }
   opacity: 0;
   transition: transform 0.4s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.3s ease;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(99, 102, 241, 0.15);
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
 }
-.dark-mode .commute-player { background: rgba(30, 41, 59, 0.85); }
+.dark-mode .commute-player { background: rgba(30, 41, 59, 0.92); }
 .commute-player.visible { transform: translate(-50%, 0); opacity: 1; }
 
 .cm-progress { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: rgba(99, 102, 241, 0.12); }
@@ -843,7 +848,7 @@ html.pre-dark body { background-color: var(--bg-dark); }
 .cm-rate { font-size: 0.78rem; font-weight: 700; width: 44px; border-radius: 1rem; }
 
 .cm-start, .cm-extra { display: none; }
-.commute-player.is-idle .cm-start { display: flex; gap: 0.5rem; flex-wrap: wrap; padding: 0.75rem 0 0.15rem 3.75rem; }
+.commute-player.is-idle .cm-start { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; padding: 0.75rem 0 0.15rem 3.75rem; }
 .commute-player.is-idle .cm-controls .cm-btn:not(#cmClose):not(#cmMore) { display: none; }
 
 .commute-player.expanded .cm-extra { display: block; padding-top: 0.75rem; }
@@ -917,9 +922,9 @@ body:has(.commute-player.visible) .error-toast { bottom: 9.5rem; }
 }
 .dark-mode .mood-gauge { background: var(--card-dark); }
 .mood-top { display: flex; align-items: baseline; gap: 0.45rem; }
-.mood-title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; }
+.mood-title { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.75; }
 .mood-index { font-weight: 700; font-size: 1.1rem; margin-left: auto; }
-.mood-label { font-size: 0.8rem; font-weight: 600; color: var(--primary); }
+.mood-label { font-size: 0.8rem; font-weight: 600; color: var(--primary-strong); }
 .dark-mode .mood-label { color: #a5b4fc; }
 .mood-track {
   position: relative;
@@ -969,7 +974,6 @@ body:has(.commute-player.visible) .error-toast { bottom: 9.5rem; }
 .chip.bait-low { background: rgba(16, 185, 129, 0.92); }
 .chip.bait-med { background: rgba(245, 158, 11, 0.95); }
 .chip.bait-high { background: rgba(244, 63, 94, 0.95); }
-.featured-content { z-index: 11; } /* above the image gradient (z 5) now that cards are paint-contained */
 .featured-actions .btn-ai { width: auto !important; padding-left: 1.25rem; padding-right: 1.25rem; border-radius: 2rem; }
 
 /* ---------- Analyzer panel ---------- */
@@ -984,7 +988,7 @@ body:has(.commute-player.visible) .error-toast { bottom: 9.5rem; }
 .an-summary li + li { margin-top: 0.35rem; }
 .an-summary li::marker { color: var(--primary); font-weight: 700; }
 
-.an-row { display: grid; grid-template-columns: auto auto 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
+.an-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
 .an-evidence { font-weight: 600; font-size: 0.85rem; }
 /* Phones: clickbait meter on its own row, tone + evidence side by side, no ragged widths */
 @media (max-width: 576px) {
@@ -1005,15 +1009,13 @@ body:has(.commute-player.visible) .error-toast { bottom: 9.5rem; }
 .bait-meter span { font-size: 0.72rem; font-weight: 700; padding: 0.25rem 0.55rem; background: rgba(100, 116, 139, 0.15); color: rgba(100, 116, 139, 0.9); }
 .bait-meter span:first-child { border-radius: 0.6rem 0 0 0.6rem; }
 .bait-meter span:last-child { border-radius: 0 0.6rem 0.6rem 0; }
-.bait-meter[data-level="0"] span.on { background: #10b981; color: #fff; }
-.bait-meter[data-level="1"] span.on { background: #f59e0b; color: #fff; }
-.bait-meter[data-level="2"] span.on { background: #f43f5e; color: #fff; }
+/* White on these: green 5.5:1, amber 5.0:1, red 4.7:1 (WCAG AA) */
+.bait-meter[data-level="0"] span.on { background: #047857; color: #fff; }
+.bait-meter[data-level="1"] span.on { background: #b45309; color: #fff; }
+.bait-meter[data-level="2"] span.on { background: #e11d48; color: #fff; }
 
 /* ---------- Player additions ---------- */
 .cm-tag { font-size: 0.65rem; font-weight: 600; text-transform: none; letter-spacing: 0; opacity: 0.7; margin-left: 0.35rem; }
-.commute-player { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%); }
-.dark-mode .commute-player { background: rgba(30, 41, 59, 0.92); }
-.commute-player.is-idle .cm-start { align-items: center; }
 
 @media (max-width: 768px) {
   .feed-toolbar { align-items: stretch; }
@@ -1075,10 +1077,11 @@ body.is-offline .navbar { box-shadow: inset 0 -3px 0 #f59e0b; }
 .coverage-card.is-current { border-color: rgba(99, 102, 241, 0.45); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.08); }
 .dark-mode .coverage-card { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.07); }
 .dark-mode .coverage-card.is-current { border-color: rgba(129, 140, 248, 0.5); }
-.coverage-meta { display: flex; gap: 0.5rem; align-items: center; font-size: 0.72rem; opacity: 0.7; margin-bottom: 0.35rem; }
+.coverage-meta { display: flex; gap: 0.5rem; align-items: center; font-size: 0.72rem; margin-bottom: 0.35rem; }
+.coverage-meta > :not(.coverage-you) { opacity: 0.75; }  /* fade the words, not the "reading" badge */
 .coverage-source { font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--primary); }
 .dark-mode .coverage-source { color: #a5b4fc; }
-.coverage-you { margin-left: auto; padding: 0 0.45rem; border-radius: 1rem; background: var(--primary); color: #fff; font-weight: 600; }
+.coverage-you { margin-left: auto; padding: 0 0.45rem; border-radius: 1rem; background: var(--primary-strong); color: #fff; font-weight: 600; }
 .coverage-card h6 { font-weight: 700; font-size: 0.95rem; line-height: 1.35; margin-bottom: 0.35rem; }
 .coverage-card p { font-size: 0.82rem; opacity: 0.75; margin-bottom: 0.5rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .coverage-card mark, .coverage-section .ai-meta mark {
@@ -1246,10 +1249,6 @@ nav.navbar.nav-hidden { transform: translateY(-110%); }
 
 /* Dark mode: the search placeholder was dark-on-dark */
 .dark-mode .search-input::placeholder, .dark-mode .form-control::placeholder { color: rgba(226, 232, 240, 0.55); }
-/* Dialogs: frosted glass at 72% let the page's buttons show through behind the
-   text (a purple "Read" glowing next to "Read at source"). Near-opaque reads cleanly. */
-.modal-content.glass { background: rgba(248, 250, 252, 0.97); }
-.dark-mode .modal-content.glass { background: rgba(30, 41, 59, 0.97); }
 
 /* Clickbait card: the two checks behind the level, and what clickbait means */
 .bait-checks { list-style: none; padding: 0; margin: 0.6rem 0 0; font-size: 0.82rem; }
@@ -1266,6 +1265,14 @@ nav.navbar.nav-hidden { transform: translateY(-110%); }
 .dark-mode .bait-help summary { color: #c7d2fe; }
 .bait-help p { margin: 0.35rem 0 0; opacity: 0.85; line-height: 1.45; }
 .an-tile-bait .p360-signals { margin-top: 0.4rem; }
-/* Desktop: the clickbait card now carries text, so give it its own row */
-.an-row { grid-template-columns: 1fr 1fr; }
+/* The clickbait card carries text, so it gets its own row */
 .an-row > .an-tile-bait { grid-column: 1 / -1; }
+
+/* Card headline = the card's button (keyboard + screen readers); looks like the title */
+.card-open { all: unset; cursor: pointer; display: inline; color: inherit; font: inherit; line-height: inherit; }
+.card-open:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
+.news-card:has(.card-open:focus-visible) { box-shadow: 0 0 0 3px var(--primary-glow); }
+
+/* Contrast (axe, WCAG AA 4.5:1 for small text): Bootstrap's 50% fade made quiet
+   text 3.0:1 on white; 72% keeps it quiet at 5.3:1 (light) / 6:1 (dark). */
+.opacity-50 { opacity: 0.72 !important; }

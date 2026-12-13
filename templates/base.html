@@ -6,11 +6,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="NewsFlash X: free international news with a 360° bias check, a Constructive filter and hands-free audio briefings.">
   <meta name="theme-color" content="#6366f1">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="48x48" href="{{ asset('img/favicon-48.png') }}">
+  <link rel="apple-touch-icon" href="{{ asset('img/apple-touch-icon.png') }}">
+  {# Link previews (WhatsApp, X, LinkedIn, Slack) #}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="NewsFlash X">
+  <meta property="og:title" content="{% block og_title %}NewsFlash X: free world and India news, checked{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Compare how outlets cover each story, check their numbers and headlines, and ask today's news with AI that runs on your device. No account, no ads.{% endblock %}">
+  <meta property="og:url" content="{{ request.url }}">
+  <meta property="og:image" content="{{ request.url_root.rstrip('/') }}{{ asset('img/og-image.png') }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="NewsFlash X: free world and India news, checked">
+  <meta name="twitter:card" content="summary_large_image">
   <title>{% block title %}NewsFlash X | Global News Engine{% endblock %}</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ asset('style.css') }}">
   <script>
     // Apply the saved theme before first paint to avoid a light-mode flash.
     try { if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('pre-dark'); } catch (e) { }
@@ -34,16 +48,16 @@
         </form>
 
         <button class="btn btn-sm btn-premium btn-follow" type="button" data-follow="open" hidden
-          title="Stories you follow: new reports and changed figures">
+          title="Stories you follow: new reports and changed figures" aria-label="Followed stories">
           🔔<span class="follow-count" hidden></span>
         </button>
 
         <button class="btn btn-sm btn-premium btn-ask-ai" type="button" data-semantic="open"
-          title="Ask today's news: AI that runs on your device">
+          title="Ask today's news: AI that runs on your device" aria-label="Ask today's news">
           ✨<span class="d-none d-md-inline ms-1">Ask</span>
         </button>
 
-        <button class="btn btn-sm btn-premium btn-commute" type="button" data-commute="open" title="Commute Mode: listen to your news">
+        <button class="btn btn-sm btn-premium btn-commute" type="button" data-commute="open" title="Commute Mode: listen to your news" aria-label="Commute Mode: listen to your news">
           🎧<span class="d-none d-md-inline ms-1">Commute</span>
         </button>
 
@@ -267,15 +281,15 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
-  <script src="{{ url_for('static', filename='js/core.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/analyze.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/coverage.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/saved.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/ask.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/commute.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/semantic-core.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/semantic.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='js/follow.js') }}" defer></script>
+  <script src="{{ asset('js/core.js') }}" defer></script>
+  <script src="{{ asset('js/analyze.js') }}" defer></script>
+  <script src="{{ asset('js/coverage.js') }}" defer></script>
+  <script src="{{ asset('js/saved.js') }}" defer></script>
+  <script src="{{ asset('js/ask.js') }}" defer></script>
+  <script src="{{ asset('js/commute.js') }}" defer></script>
+  <script src="{{ asset('js/semantic-core.js') }}" defer></script>
+  <script src="{{ asset('js/semantic.js') }}" defer></script>
+  <script src="{{ asset('js/follow.js') }}" defer></script>
 </body>
 
 </html>

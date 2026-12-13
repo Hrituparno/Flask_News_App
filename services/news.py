@@ -26,6 +26,7 @@ import feedparser
 
 from . import gdelt
 import math
+import os
 
 from .cluster import STOPWORDS, _stem, cluster, signature
 from .http import Deadline, session
@@ -437,7 +438,10 @@ def _finalize(articles, interleave=True, extra_pool=(), limit=MAX_PER_SECTION):
     return final
 
 
-CORPUS_LIMIT = 400
+CORPUS_LIMIT = 600
+# What the browser needs to search and open a story; the rest stays on the server.
+CORPUS_FIELDS = ("title", "description", "url", "source", "publishedAt", "urlToImage",
+                 "sources_count", "coverage", "compare")
 
 
 def corpus():
@@ -445,7 +449,7 @@ def corpus():
     on-device model searches for "Ask today's news" and search by meaning."""
     stories = _finalize(fetch_all_feeds(), interleave=False, limit=CORPUS_LIMIT)
     stories.sort(key=lambda a: a.get("publishedAt") or "", reverse=True)
-    return stories
+    return [{k: a[k] for k in CORPUS_FIELDS if k in a} for a in stories]
 
 
 def get_section(section):
@@ -511,7 +515,13 @@ def match_stories(pool, keyword):
     return [a for _, _, a in scored]
 
 
-def search_with_meta(keyword, use_gdelt=True):
+# GDELT never answers from Vercel's servers (traced on /api/status: timeouts,
+# then a 347 s hang), so it's off there unless GDELT_ENABLED=1; on by default
+# elsewhere (local runs, other hosts).
+GDELT_ENABLED = os.environ.get("GDELT_ENABLED", "0" if os.environ.get("VERCEL") else "1") == "1"
+
+
+def search_with_meta(keyword, use_gdelt=None):
     """Search the RSS feeds (usually cached) and, in parallel, the wider world via GDELT.
 
     Feed matches come first: they carry summaries and power Compare Coverage.
@@ -526,6 +536,8 @@ def search_with_meta(keyword, use_gdelt=True):
         return [], "off"
     deadline = Deadline(SEARCH_BUDGET)
     world_state, world_items, future = "off", [], None
+    if use_gdelt is None:
+        use_gdelt = GDELT_ENABLED
     if use_gdelt:
         cached_world = gdelt.cached(keyword)
         if cached_world is not None:
@@ -559,5 +571,5 @@ def search_with_meta(keyword, use_gdelt=True):
     return _finalize(hits, interleave=False, extra_pool=[a for a in pool if a["url"] not in hit_urls]), world_state
 
 
-def search(keyword, use_gdelt=True):
+def search(keyword, use_gdelt=None):
     return search_with_meta(keyword, use_gdelt)[0]

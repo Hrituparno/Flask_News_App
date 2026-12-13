@@ -260,3 +260,16 @@ def test_service_worker_route(client):
 def test_bookmarks_page_is_offline_shell(client):
     body = client.get("/bookmarks").get_data(as_text=True)
     assert '"view": "bookmarks"' in body and "readerSection" in body and "coverageSection" in body
+
+
+def test_summary_less_story_does_not_lead_its_cluster():
+    from services.cluster import cluster, signature
+    def item(src, title, desc, img, ts):
+        return {"source": {"name": src}, "title": title, "description": desc, "url": f"https://{src}.x/a",
+                "urlToImage": img, "_ts": ts, "_sig": signature(title, desc), "publishedAt": None}
+    toi = item("toi", "India and Canada sign landmark trade pact in Ottawa", "", "https://toi/img.jpg", 200)
+    hindu = item("hindu", "India, Canada sign landmark trade pact after Ottawa talks",
+                 "Prime Ministers Modi and Carney concluded talks in Ottawa.", None, 100)
+    [card] = cluster([toi, hindu])
+    assert card["source"]["name"] == "hindu"
+    assert card["description"] and card["urlToImage"] == "https://toi/img.jpg"   # photo borrowed

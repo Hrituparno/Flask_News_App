@@ -90,7 +90,12 @@ flowchart LR
   - *Only Indian outlets*: 2 or more Indian outlets and no international one. Fair, because BBC's India section is one of the feeds.
   - *Only international outlets*: 2 or more international outlets, no Indian one, **and the story is about India** (a word list of places, institutions and names).
   - A single outlet is never a blindspot: one report is just a story.
-- **Checked against the event, not the group (found on live data).** The first preview listed the India–Canada trade deal about 7 times as "Only Indian outlets", yet BBC News and DW had both covered it. One big story splits into several groups (Goyal's comments, potash, MSMEs…), and BBC's report joined only one of them. Now, before a group is called one-sided, every report from the other side in the pool is checked: sharing **2+ specific names** (Canada, Carney; not "India" or "Modi") **and 2+ event words** from headline and summary (deal/pact/CEPA count as one word) means the wider story was covered, and the panel says who covered it. Two words, not one, because Canada's *foreign* minister and Canada's new *foreign* spy agency share a word but not an event. Tests use that day's real headlines in both directions.
+- **Checked against the event, not the group (found on live data, in two passes).** The first preview listed the India–Canada trade deal about 7 times as "Only Indian outlets", yet BBC News and DW had both covered it. One big story splits into several groups (Goyal's comments, potash, MSMEs…), and BBC's report joined only one of them. So before a group is called one-sided, every report from the other side in the pool is checked. The more specific proper nouns they share (not "India" or "Modi"), the fewer event words from headline and summary they need (deal/pact/CEPA count as one word):
+  - 2+ names (Canada, Carney) and 2+ event words;
+  - 1 name (Canada) and 3+ event words (deal, tariff, negotiation);
+  - no names, 4+ event words with 2+ of them **rare today** (tiger, zoo), like IDF. This is allowed **only when looking for Indian coverage**: international outlets say "a zoo in southern India" while Indian outlets say "Vandalur". The other way round it would merge "RBI hikes rates" with "Bank of England hikes rates", which share every word except the names.
+
+  The second live pass also caught "Tropical cyclone in **Indian** Ocean" counted as an India story. Every rule has a test built from that day's real headlines, in both directions: what must match and what must not (Canada's *foreign* minister and Canada's new *foreign* spy agency share a word, not an event).
 - **"Reported first" is careful with time.** It uses each outlet's earliest report in the group. Items with no date of their own borrow their feed's refresh time, so they are flagged at parse time and never "win". A lead under 10 minutes counts as a tie, because feeds refresh on different clocks.
 - **The Blindspots page** runs the lens across all 42 feeds at once (the same pool ✨ Ask searches) and shows only one-sided stories, most-covered first. An empty page is a real answer, so it never falls back to the demo stories.
 - **Caught by tests:** the India word list was first built with a stray empty alternative in the pattern, so *every* story counted as "about India". The "Serbia blast is not a blindspot" test failed straight away.
@@ -155,7 +160,7 @@ The project uses three different approaches, and the choice for each is the poin
 
 ## 4. Testing
 
-- **271 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
+- **275 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
 - **15 browser tests** (`tests/e2e`, a second CI job) run the real app in Chromium with sample feeds and a stand-in model. They cover keyboard use, Analyze, Escape, ✨ Ask, Follow, offline mode, 5 screen widths, zero Content Security Policy violations, and an **axe** accessibility check in light and dark mode. The first run found white-on-indigo buttons at 4.46:1 contrast (fixed to 6.3:1). CI's slower browser also caught a race: the 🔔 bell appeared only after the server answered. Adding the Blindspots page made axe catch a page note at 4.3:1 contrast.
 - **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
@@ -183,6 +188,6 @@ The project uses three different approaches, and the choice for each is the poin
 | Sources | 12 publishers (5 global, 7 Indian), 42 feeds across 13 sections + GDELT worldwide search |
 | Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
 | AI calls per analysis | **1** with a key, **0** without; cached 24 h |
-| Tests | **271** pytest + **7** Node + **15** browser (Chromium, axe), no network |
+| Tests | **275** pytest + **7** Node + **15** browser (Chromium, axe), no network |
 | Function runs per page view | **1** (was ~11 before static files moved to the CDN) |
 | On-device model | all-MiniLM-L6-v2 (quantised), ~23 MB once, cached |

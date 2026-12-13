@@ -202,11 +202,11 @@ def test_old_reports_do_not_count_as_coverage():
 
 def test_world_blindspot_also_checks_indian_coverage():
     kashmir = [
-        art("BBC News", "Kashmir journalists detained by police in Srinagar", "Police in Srinagar held two reporters."),
-        art("The Guardian", "Kashmir police detain journalists in Srinagar", "Two reporters held in Srinagar."),
+        art("BBC News", "Journalists detained by police in Kashmir", "Police in Kashmir's Srinagar held two reporters."),
+        art("The Guardian", "Police detain journalists in Kashmir", "Two reporters were held in Srinagar, Kashmir."),
     ]
-    hindu = art("The Hindu", "Srinagar police detain two journalists, Kashmir press club protests",
-                "The Kashmir Press Club condemned the detention in Srinagar.")
+    hindu = art("The Hindu", "Two journalists detained in Srinagar, Kashmir Press Club protests",
+                "The Kashmir Press Club condemned the detention of the journalists by Srinagar police.")
     assert lens.lens(kashmir, pool=kashmir)["blindspot"] == "world"
     spread = lens.lens(kashmir, pool=kashmir + [hindu])
     assert spread["elsewhere"] == ["The Hindu"] and "blindspot" not in spread
@@ -216,3 +216,56 @@ def test_cluster_passes_the_whole_pool_to_the_lens():
     stories = cluster(GOYAL_ANGLE + [BBC_TARIFFS])
     goyal = next(s for s in stories if "Goyal" in s["title"] or "Goyal" in str(s.get("coverage")))
     assert "blindspot" not in goyal["lens"]
+
+
+# ------------------------------- second live pass (13 Dec 2026): what still slipped through
+SIGNING_GROUP = [
+    art("Mint", "Done deal: India and Canada announce free trade agreement",
+        "Much of India's industrial exports already enter Canada duty-free or at low tariffs.", "2026-12-12T22:19:49Z"),
+    art("The Indian Express", "India, Canada sign $48-billion landmark trade pact, PM Modi calls it 'historic milestone'",
+        "", "2026-12-13T01:46:46Z"),
+    art("Hindustan Times", "India-Canada trade pact: 5 key takeaways from the landmark deal",
+        "While the agreement offers tariff concessions across several sectors, India has kept sensitive "
+        "agricultural products outside its commitments.", "2026-12-13T05:22:49Z"),
+]
+DW_DEAL = art("DW", "India, Canada end trade talks to cut tariffs, Carney says",
+              "Prime ministers Mark Carney and Narendra Modi announced the conclusion of talks over a free trade "
+              "agreement that will cut or eliminate tariffs on 95% of trade.", "2026-12-12T22:24:00Z")
+
+TIGER_WORLD = [
+    art("The Guardian", "Elephants deployed as part of massive hunt for man-eating tiger that escaped zoo in India",
+        "The Bengal tiger known as T37 slipped out of his enclosure at a Tamil Nadu zoo.", "2026-12-09T06:37:56Z"),
+    art("BBC News", "Elephants join search for Indian tiger on the loose for six days",
+        "Hundreds of officials, commandos and wildlife trackers are looking for the tiger in southern India.",
+        "2026-12-10T09:53:36Z"),
+]
+TIGER_INDIA = art("The Indian Express", "Man-eating tiger that escaped from zoo near Chennai caught after 8 days",
+                  "The tiger escaped from the Vandalur rescue centre and was caught after a hunt.", "2026-12-10T20:44:23Z")
+
+
+def test_one_shared_name_and_three_event_words_is_the_same_event():
+    spread = lens.lens(SIGNING_GROUP, pool=SIGNING_GROUP + [DW_DEAL])
+    assert spread.get("elsewhere") == ["DW"] and "blindspot" not in spread
+
+
+def test_same_event_with_no_shared_names_via_rare_words():
+    # "Tamil Nadu zoo" vs "zoo near Chennai": no shared names, but tiger/zoo/escaped/man-eating.
+    spread = lens.lens(TIGER_WORLD, pool=TIGER_WORLD + [TIGER_INDIA])
+    assert spread.get("elsewhere") == ["The Indian Express"] and "blindspot" not in spread
+
+
+def test_rbi_is_never_merged_with_the_bank_of_england():
+    rbi = [
+        art("Mint", "RBI hikes repo rate by 25 basis points to fight inflation", "The RBI raised rates again."),
+        art("The Economic Times", "RBI raises repo rate, signals more hikes as inflation bites", "Rates rise."),
+    ]
+    boe = art("BBC News", "Bank of England hikes interest rate to fight inflation", "Rates rise by 25 basis points.")
+    # Same words, different central bank. Even when every word is rare in the pool,
+    # international coverage of an Indian story must share a name.
+    pool = rbi + [boe]
+    assert lens.lens(rbi, pool=pool)["blindspot"] == "india"
+
+
+def test_indian_ocean_is_not_india():
+    assert not lens.about_india([{"title": "Tropical cyclone in Indian Ocean makes meteorological history"}])
+    assert lens.about_india([{"title": "Elephants join search for Indian tiger"}])

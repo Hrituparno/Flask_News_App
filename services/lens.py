@@ -18,8 +18,8 @@ Blindspots are checked against the *event*, not the group. One big story
 splits into several groups (the India-Canada trade deal became separate
 groups for Goyal's comments, potash, MSMEs...), and BBC's report landed in
 only one of them. So before a group is called one-sided, every report from
-the other side in the pool is checked: one that shares 2+ specific names
-(not just "India") and 2+ event words (deal, tariff) means the wider story
+the other side in the pool is checked: one that shares enough specific names
+(not just "India") and event words (see _covers_event) means the wider story
 was covered, and the lens lists who covered it instead.
 
 "Reported first" uses each outlet's own feed timestamp. Items without one
@@ -39,7 +39,7 @@ MIN_LEAD_SECONDS = 10 * 60
 # Words that make a story about India: the country, its big cities and states,
 # and institutions that only appear in Indian news.
 _INDIA_WORDS = """
-India|Indian|Indians|Delhi|Mumbai|Bengaluru|Bangalore|Kolkata|Chennai|Hyderabad|Pune|Ahmedabad
+India|Indian(?!\s+Ocean)|Indians|Delhi|Mumbai|Bengaluru|Bangalore|Kolkata|Chennai|Hyderabad|Pune|Ahmedabad
 |Lucknow|Jaipur|Kashmir|Punjab|Kerala|Tamil Nadu|Karnataka|Maharashtra|Gujarat|Bihar|Uttar Pradesh
 |West Bengal|Assam|Manipur|Odisha|Telangana|Andhra Pradesh|Rajasthan|Madhya Pradesh|Haryana|Goa
 |Modi|BJP|Lok Sabha|Rajya Sabha|RBI|Sebi|ISRO|Sensex|Nifty|rupee
@@ -71,7 +71,9 @@ EVENT_SYNONYMS = {"pact": "deal", "agreement": "deal", "accord": "deal", "cepa":
 
 
 def _event_words(article):
-    """Stemmed non-name words of the headline *and* summary (cluster's own tokenizer)."""
+    """Stemmed non-name words of the headline *and* summary (cluster's own tokenizer). Cached."""
+    if "_ev" in article:
+        return article["_ev"]
     from .cluster import STOPWORDS, _WORD, _stem   # lazy: cluster imports this module
     text = f"{article.get('title') or ''} {article.get('description') or ''}"
     words = set()
@@ -80,42 +82,74 @@ def _event_words(article):
             st = _stem(part)
             if len(st) > 2 and st not in STOPWORDS and not st[0].isdigit():
                 words.add(EVENT_SYNONYMS.get(st, st))
-    return words - set(article["_sig"][2])
+    article["_ev"] = frozenset(words - set(article["_sig"][2]))
+    return article["_ev"]
 
 
-def _specific(entities):
-    return {e for e in entities if not e[0].isdigit() and e not in GENERIC_NAMES}
+RARE_WORD_MAX_DF = 6   # an event word in <= 6 of today's reports is distinctive (tiger), not common (rate)
 
 
-def _covers_event(members, other, union_entities, union_events):
-    """Does `other` (from the other side) report the same wider event as the group?"""
+def word_df(pool):
+    """How many reports in the pool use each event word (like IDF in search ranking)."""
+    df = {}
+    for a in pool:
+        if a.get("_sig"):
+            for w in _event_words(a):
+                df[w] = df.get(w, 0) + 1
+    return df
+
+
+def _specific(names):
+    """Proper nouns (the signature's mid-sentence capitals), minus ones in every India story."""
+    return {e for e in names if not e[0].isdigit() and e not in GENERIC_NAMES}
+
+
+def _covers_event(members, other, union_entities, union_events, df, side):
+    """Does `other` (from the other side) report the same wider event as the group?
+
+    The more specific names two reports share, the fewer event words they need:
+      2+ names (Canada, Carney)  + 2+ event words
+      1 name   (Canada)          + 3+ event words (deal, tariff, negotiation)
+      no names                   + 4+ event words, 2+ of them rare today (tiger, zoo),
+                                   and only when looking for *Indian* coverage
+    International outlets describe Indian events loosely ("a zoo in southern India")
+    while Indian outlets use local names ("Vandalur"), so a names-free match is
+    fair in that direction. The other way round it is not: "RBI hikes rates" and
+    "Bank of England hikes rates" share every word but the names.
+    """
     if not other.get("_sig"):
         return False
     if other.get("_ts") and not any(abs(other["_ts"] - m.get("_ts", other["_ts"])) <= MAX_GAP_SECONDS
                                     for m in members):
         return False
-    shared_names = _specific(other["_sig"][1]) & union_entities
-    return len(shared_names) >= 2 and len((_event_words(other) - shared_names) & union_events) >= 2
+    names = len(_specific(other["_sig"][2]) & union_entities)
+    words = (_event_words(other) - union_entities) & union_events
+    if names >= 2:
+        return len(words) >= 2
+    if names == 1:
+        return len(words) >= 3
+    return side == "india" and len(words) >= 4 and sum(df.get(w, 0) <= RARE_WORD_MAX_DF for w in words) >= 2
 
 
-def covered_elsewhere(members, pool, side):
+def covered_elsewhere(members, pool, side, df=None):
     """Outlets from `side` ("india" or "world") anywhere in `pool` that reported the same wider event."""
     union_entities, union_events = set(), set()
     for m in members:
         if m.get("_sig"):
-            union_entities |= _specific(m["_sig"][1])
+            union_entities |= _specific(m["_sig"][2])
             union_events |= _event_words(m)
     union_events -= union_entities
+    df = word_df(pool) if df is None else df
     found = set()
     for other in pool:
         name = other["source"]["name"]
         if origin(name) == side and name not in found and _covers_event(members, other, union_entities,
-                                                                        union_events):
+                                                                        union_events, df, side):
             found.add(name)
     return sorted(found)
 
 
-def lens(members, pool=()):
+def lens(members, pool=(), df=None):
     india = sorted({m["source"]["name"] for m in members if origin(m["source"]["name"]) == "india"})
     world = sorted({m["source"]["name"] for m in members if origin(m["source"]["name"]) == "world"})
     if not india and not world:
@@ -128,7 +162,7 @@ def lens(members, pool=()):
         side = "india"
     else:
         return out
-    elsewhere = covered_elsewhere(members, pool, side)
+    elsewhere = covered_elsewhere(members, pool, side, df)
     if elsewhere:
         out["elsewhere"] = elsewhere      # the other side covered the wider story, not this angle
     else:

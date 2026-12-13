@@ -28,3 +28,8 @@ jobs:
         run: python -m pyflakes app.py services scripts
       - name: Run tests (offline; feeds, GDELT and AI are stubbed)
         run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run JavaScript tests (on-device search logic)
+        run: node --test tests/js/*.test.js

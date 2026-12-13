@@ -297,6 +297,16 @@ def service_worker():
     return resp
 
 
+@app.route('/api/corpus')
+def api_corpus():
+    """Today's stories for on-device semantic search. The model runs in the
+    reader's browser; the server only hands over the text (CDN-cached)."""
+    stories = news.corpus()
+    resp = jsonify({"stories": stories, "count": len(stories)})
+    resp.headers["Cache-Control"] = FEED_CACHE
+    return resp
+
+
 @app.route('/api/status')
 def status():
     # ?check=1 fetches every feed first (each is cached for 15 min), so the

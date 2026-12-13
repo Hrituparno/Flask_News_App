@@ -95,18 +95,45 @@ flowchart LR
 - **With a key:** one LLM call returns every field as JSON (Groq `openai/gpt-oss-120b`, then Gemini). The JSON parser tolerates fences, prose and stray template tokens, and a retired model falls through to the next one. If the AI fails, `smart.py` is the fallback, labelled as such.
 - **Why this matters:** AI quotas, model retirements and missing keys are a *when*, not an *if*. Groq retired the model this project first used. Here, the product degrades gracefully instead of breaking.
 
-### 3.6 Offline reading list
+### 3.6 Three ways of using "AI", each chosen on purpose
+The project uses three different approaches, and the choice for each is the point:
+
+| Feature | Approach | Why this and not an LLM API |
+|---|---|---|
+| 🔢 Numbers check | **Rules** (`compare.py`) | Its job is to catch numbers that don't match, and language models invent numbers. Every figure shown is copied from a publisher. |
+| ✨ Ask today's news | **Small model in the browser** (MiniLM via Transformers.js) | Meaning-based search needs a model, but not a server one: zero cost, nothing leaves the device, no quota. |
+| 🔍 Word choice / 🗞️ Compare | **Simple statistics** (word overlap, rarity weighting) | Good enough, explainable, testable, and runs in milliseconds. |
+
+**Numbers check (`compare.py`)**
+- **Extraction:** a token scanner finds a number, then looks for a metric word to its right ("11 people *killed*") or left ("*killed* at least 11"). It stops at clause breaks and at "and", so in "killed 11 and injured 1,700" each number gets the right metric. A "from 11 to 14" range carries its metric to 14.
+- **Qualifiers kept:** each figure keeps its qualifier ("at least", "more than", "nearly", "about", "up to") and becomes a range. Two reports **conflict** only if their ranges can't both be true. "At least 1,300" and "1,770" **vary** but are compatible, which usually means a toll that rose.
+- **Traps covered by tests:** years ("the 2001 attack"), ages ("16-year-old"), "diesel" (a naive `die` prefix would match), "Rescuers recovered three bodies" (a noun, not a rescue count), and money and percentages. Those last two are left out on purpose: "$48 billion", "C$70 billion" and "$50 billion" were all correct for the same India-Canada deal, so comparing them would raise false alarms.
+- **Word choice:** this flags contested vocabulary only when at least one outlet uses a *loaded* term. "Killed" vs "dead" is just style; "killed" vs "massacred" is framing.
+
+**On-device semantic search (`semantic.js`, `semantic-core.js`)**
+- `/api/corpus` returns today's grouped stories, CDN-cached. The browser embeds each one into a 384-number vector and caches the vectors in IndexedDB, so a return visit only embeds stories it hasn't seen. The question is embedded the same way, and the closest stories win (dot product of normalised vectors, which is cosine similarity).
+- For questions, it picks the best-matching sentences, **at most one per story**, so the "answer" draws on several outlets. These lines are quoted, never generated.
+- **Lazy by design:** the library (pinned to `@huggingface/transformers@4.2.0`) and the model load only when the reader presses Ask. Any failure (no WebAssembly, offline, CDN down) offers keyword search instead.
+- **Trade-offs, stated honestly:** the first use downloads about 23 MB, older phones are slower, and it depends on the CDN and the Hugging Face model host. Summaries stay extractive, because generative models small enough for a browser are hundreds of MB.
+- The ranking maths is a pure module, unit tested in Node with a fake "bag-of-concepts" embedder. Those tests check the logic (ranking, one sentence per story, thresholds), not the model's quality.
+
+**Follow a story (`follow.py`, `follow.js`)**
+- The followed list lives in LocalStorage: title, links already seen, figures last seen. `/api/follow/check` is **stateless**. It treats each followed story as a pseudo-article, matches today's reports with the Compare Coverage rules, and diffs the newest figures against what the reader last saw.
+- There's no account and no database, and it's still useful: "Deaths: 11 → 14 · The Indian Express, 38m ago".
+
+### 3.7 Offline reading list
 - Saving a story stores the article, its analysis and its full text in LocalStorage. A small service worker caches the app shell, so **the Saved tab opens with no network**.
+- **A deploy trap, caught before shipping:** the service worker serves app files stale-while-revalidate. A new release's HTML would therefore load *last* release's JS and CSS once. The cache `VERSION` is now bumped per release (activation deletes old caches), and a test fails if `base.html` loads a script that `sw.js` doesn't cache.
 - The full-text endpoint is GET and CDN-cached, so one extraction serves every reader. It's limited to known publishers, so it can't be used as an open proxy.
 
-### 3.7 Security and abuse controls
+### 3.8 Security and abuse controls
 - **SSRF protection:** every URL the server fetches is resolved and must be a public address, checked again on every redirect hop.
 - **Allowlists** on the full-text and image endpoints.
 - **Per-IP rate limits** in separate buckets, so image lookups can't consume the AI budget.
 - Model output and feed text are rendered with `textContent` or escaped, never as raw HTML.
 - No secrets in the repo; keys live only in Vercel environment variables.
 
-### 3.8 Performance (aiming for 60fps)
+### 3.9 Performance (aiming for 60fps)
 - Blur is used only on fixed surfaces; cards are solid.
 - Transitions animate `transform` and `opacity` only.
 - `content-visibility: auto` skips off-screen cards, and skeleton shimmers move with `transform`.
@@ -114,7 +141,7 @@ flowchart LR
 
 ## 4. Testing
 
-- **193 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint and the suite on every push and PR.
+- **232 pytest tests + 6 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
 - **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
   - that every section is live, not the demo fallback;
@@ -130,7 +157,7 @@ flowchart LR
 - Move the per-instance caches and rate limits to a shared store (for example a free-tier Redis) once traffic outgrows a few instances.
 - Schedule feed refreshes with a cron job instead of refreshing on request.
 - Learn the clustering thresholds from labelled pairs instead of hand-tuning them.
-- Add a sentence-embedding model for clustering and Ask once a free GPU-less option is fast enough on serverless.
+- Use the on-device embeddings for clustering too (today it's word and name overlap), with the vectors computed once in a scheduled job rather than in every browser.
 
 ## 6. Numbers at a glance
 
@@ -141,4 +168,5 @@ flowchart LR
 | Sources | 12 publishers (5 global, 7 Indian), 42 feeds across 13 sections + GDELT worldwide search |
 | Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
 | AI calls per analysis | **1** with a key, **0** without; cached 24 h |
-| Tests | **174**, no network |
+| Tests | **232** pytest + **6** Node, no network |
+| On-device model | all-MiniLM-L6-v2 (quantised), ~23 MB once, cached |

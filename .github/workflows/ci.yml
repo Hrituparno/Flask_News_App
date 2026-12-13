@@ -26,5 +26,5 @@ jobs:
         run: pip install -r requirements.txt pytest pyflakes
       - name: Lint (unused imports, undefined names)
         run: python -m pyflakes app.py services scripts
-      - name: Run tests (no network: feeds, GDELT and AI are stubbed)
+      - name: Run tests (offline; feeds, GDELT and AI are stubbed)
         run: python -m pytest -q

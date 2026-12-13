@@ -274,3 +274,17 @@ def test_unknown_acronyms_and_outlet_names_are_not_organisation_answers():
 
 def test_football_clubs_are_not_people():
     assert not [n for n, k in quiz.name_spans("Arsenal beat Man Utd as Arteta praises defence") if k == "person"]
+
+
+def test_people_options_come_from_the_same_side_of_the_news():
+    import random
+    day = DAY + [
+        S("BBC News", "Jacky Liang wins Hong Kong open as Liang Jie Cai retires",
+          cov=[("The Guardian", "Jacky Liang takes Hong Kong title", "")]),
+        S("Hindustan Times", "Nitish Kumar meets Piyush Goyal on Bihar projects",
+          cov=[("Times of India", "Nitish Kumar, Piyush Goyal discuss Bihar", "")]),
+    ]
+    by_kind, confirmed = quiz.name_pool(day)
+    [q] = [q for q in quiz.name_questions(PHOGAT, confirmed) if q["context"] == "person"]
+    opts = quiz.name_options(q, by_kind, random.Random(5))
+    assert "Jacky Liang" not in opts and {"Nitish Kumar", "Piyush Goyal", "Raghav Chadha"} <= set(opts)

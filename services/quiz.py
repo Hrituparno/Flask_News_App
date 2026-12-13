@@ -35,7 +35,7 @@ Colombia Denmark Egypt Ethiopia Finland France Germany Ghana Greece Indonesia Ir
 Japan Jordan Kenya Kuwait Lebanon Malaysia Maldives Mexico Morocco Myanmar Nepal Netherlands Nigeria Norway
 Oman Pakistan Peru Philippines Poland Portugal Qatar Romania Russia Serbia Singapore Somalia Spain Sudan Sweden
 Switzerland Syria Taiwan Tanzania Thailand Turkey Uganda Ukraine Venezuela Vietnam Yemen Zimbabwe""".split()
-COUNTRIES += ["Sri Lanka", "South Africa", "South Korea", "North Korea", "New Zealand", "Saudi Arabia",
+COUNTRIES += ["Hong Kong", "Sri Lanka", "South Africa", "South Korea", "North Korea", "New Zealand", "Saudi Arabia",
               "United States", "United Kingdom", "UAE", "US", "UK"]
 STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
           "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
@@ -246,9 +246,9 @@ def name_spans(title):
         found.append((a, "acronym"))
     if not _title_case(title):
         for m in _RUN.finditer(title):
+            # A headline's first word is capitalised anyway ("Tiger dies…"), but it can start a
+            # name ("Nitish Kumar meets…"): the two-report rule below filters the accidents.
             words = m.group(0).rstrip(".").split()
-            if m.start() == 0:
-                words = words[1:]                          # a headline's first word is capitalised anyway
             while words and (words[-1] in NOT_PERSON or words[-1].isupper()):
                 words.pop()
             while words and (words[0] in NOT_PERSON or words[0].isupper()):
@@ -275,6 +275,7 @@ def name_questions(story, confirmed_people):
         stem = {"country": "Which country?", "state": "Which state or UT?", "city": "Which city?",
                 "acronym": "Which organisation?", "person": "Who?"}[kind]
         out.append({"kind": "name", "context": kind, "answer": name, "stem": f"Fill in the blank: {stem}",
+                    "origin": lens.origin(story["source"]["name"]),
                     "prompt": title[:i] + BLANK + title[i + len(name):]})
     return out
 
@@ -282,20 +283,23 @@ def name_questions(story, confirmed_people):
 def name_pool(stories):
     """Every name of each kind in today's headlines, and the people confirmed by 2+ reports."""
     by_kind, candidates = {}, set()
-    reports = []                                           # (title, title + summary) of every report
+    reports = []                                           # (title, title + summary, outlet) of every report
     for st in stories:
-        reports.append((st["title"], f"{st['title']} {st.get('description') or ''}"))
-        reports += [(c.get("title") or "", f"{c.get('title') or ''} {c.get('description') or ''}")
+        reports.append((st["title"], f"{st['title']} {st.get('description') or ''}", st["source"]["name"]))
+        reports += [(c.get("title") or "", f"{c.get('title') or ''} {c.get('description') or ''}", c["source"]["name"])
                     for c in st.get("coverage", [])]
-    for title, _ in reports:
+    origins = {}                                           # person -> {"india", "world"}: where they were reported
+    for title, _, outlet in reports:
         for name, kind in name_spans(title):
             by_kind.setdefault(kind, set()).add(name)
             if kind == "person":
                 candidates.add(name)
+                origins.setdefault(name, set()).add(lens.origin(outlet))
     # A person is confirmed when 2+ *different* reports use the exact name
     # (a story repeating it in its own summary counts once).
-    confirmed = {n for n in candidates if sum(n in text for _, text in reports) >= 2}
+    confirmed = {n for n in candidates if sum(n in text for _, text, _ in reports) >= 2}
     by_kind["person"] = by_kind.get("person", set()) & confirmed
+    by_kind["person_origin"] = {n: origins.get(n, set()) for n in by_kind["person"]}
     return by_kind, confirmed
 
 
@@ -311,6 +315,14 @@ def name_options(q, by_kind, rng):
         rest = [n for n in family if ok(n) and n not in today]
         return (rng.sample(today, min(3, len(today))) + rng.sample(rest, len(rest)))[:3]
     pool = sorted(n for n in by_kind.get(kind, ()) if ok(n) and (kind != "acronym" or n in ORG_FAMILY))
+    if kind == "person" and q.get("origin"):
+        # An Indian politician among foreign footballers is too easy: same side of the news first.
+        where = by_kind.get("person_origin", {})
+        same = [n for n in pool if q["origin"] in where.get(n, ())]
+        if len(same) >= 3:
+            return rng.sample(same, 3)
+        pool = same + rng.sample([n for n in pool if n not in same], len(pool) - len(same))
+        return pool[:3] if len(pool) >= 3 else None
     if len(pool) < 3:
         pool += [n for n in FALLBACK.get(kind, []) if n != q["answer"] and n not in q["prompt"] and n not in pool]
     if len(pool) < 3:

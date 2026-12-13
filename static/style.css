@@ -1105,3 +1105,16 @@ body.is-offline .navbar { box-shadow: inset 0 -3px 0 #f59e0b; }
 #clearSaved { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
 
 .cm-full-toggle { display: flex; gap: 0.45rem; align-items: center; margin-top: 0.6rem; opacity: 0.85; cursor: pointer; }
+
+/* ---------- No-AI analysis extras ---------- */
+.an-voices { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.25rem 0 0.5rem; }
+.an-voices .an-tile-label { margin: 0 0.25rem 0 0; }
+.voice-chip {
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--primary);
+}
+.dark-mode .voice-chip { background: rgba(129, 140, 248, 0.15); color: #c7d2fe; }

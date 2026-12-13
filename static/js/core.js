@@ -133,6 +133,10 @@
   const slim = (a) => ({
     title: a.title, url: a.url, source: { name: a.source?.name || '' },
     description: a.description || '', content: a.content || '', demo: !!a.demo,
+    // Other outlets' takes on the same event power the no-AI "other side".
+    coverage: (a.coverage || []).slice(0, 5).map((c) => ({
+      source: { name: c.source?.name || '' }, title: c.title, description: c.description || '',
+    })),
   });
 
   async function api(path, body) {
@@ -148,9 +152,10 @@
   const modeLabel = (mode, fullText, provider, model) => {
     const name = MODEL_NAMES[model] || (model ? model.split('/').pop() : '');
     const via = provider ? ` · ${provider === 'groq' ? 'Groq' : 'Gemini'}${name ? ` ${name}` : ''}` : '';
-    if (mode === 'ai') return `AI${via} · ${fullText ? 'read the full article' : 'from headline & summary'}`;
-    if (mode === 'fallback') return 'AI quota busy · offline estimate';
-    return 'Demo mode · add a free GROQ_API_KEY for AI';
+    const basis = fullText ? 'read the full article' : 'from headline & summary';
+    if (mode === 'ai') return `AI${via} · ${basis}`;
+    if (mode === 'fallback') return `AI busy, so no-AI analysis · ${basis}`;
+    return `No-AI analysis · extracted & counted from the article · ${basis}`;
   };
 
   // ------------------------------------------------------------------ theme

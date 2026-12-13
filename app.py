@@ -299,8 +299,13 @@ def service_worker():
 
 @app.route('/api/status')
 def status():
+    # ?check=1 fetches every feed first (each is cached for 15 min), so the
+    # report covers all of them rather than only those this instance has used.
+    if request.args.get("check") == "1":
+        news.fetch_all_feeds()
     return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
-            "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health}
+            "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health,
+            "feeds": news.feeds_report()}
 
 
 if __name__ == '__main__':

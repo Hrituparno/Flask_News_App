@@ -28,7 +28,8 @@ import urllib.parse
 import urllib.request
 
 BUDGET = 8.0          # seconds: the app's own per-request budget
-MIN_SECTIONS_OK = 0.8  # share of sections that must serve live (non-demo) articles
+MIN_SECTIONS_OK = 0.8
+MIN_FEEDS_OK = 0.75    # one or two dead publisher feeds is a warning, not an outage  # share of sections that must serve live (non-demo) articles
 
 STOP = set("""a an and are as at be but by for from has have how in into is it its
 new news not of on or over says said than that the their this to up was were what
@@ -106,12 +107,18 @@ def run(base):
         r.network_error = body
     r.check("home page loads", status == 200 and secs < BUDGET, f"HTTP {status}, {secs:.1f}s")
 
-    status, secs, body = fetch(base, "/api/status")
+    status, secs, body = fetch(base, "/api/status?check=1")
     try:
         info = json.loads(body)
     except ValueError:
         info = {}
     r.check("status endpoint", status == 200 and bool(info.get("sections")), f"HTTP {status}, {secs:.1f}s")
+    feeds = info.get("feeds") or {}
+    if feeds.get("checked"):
+        for f in feeds.get("failing") or []:
+            r.lines.append(f"INFO  feed down: {f.get('source')} {f.get('url')} ({f.get('error')})")
+        r.check("feeds healthy", feeds["ok"] >= MIN_FEEDS_OK * feeds["checked"],
+                f"{feeds['ok']}/{feeds['checked']} feeds OK")
     if info.get("gdelt", {}).get("last_error"):
         r.lines.append(f"INFO  GDELT last error: {info['gdelt']['last_error'][:120]}")
 

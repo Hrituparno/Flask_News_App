@@ -310,6 +310,36 @@ def _fetch(url, source):
     return items
 
 
+feed_health = {}   # url -> {"source", "ok", "items", "ms", "error", "at"}: last fetch per feed
+
+
+def _fetch_tracked(url, source):
+    """Fetch one feed and record how it went, so /api/status can name dead feeds."""
+    started = time.monotonic()
+    try:
+        items = _fetch(url, source)
+    except Exception as exc:
+        feed_health[url] = {"source": source, "ok": False, "items": 0, "error": f"{type(exc).__name__}: {exc}"[:160],
+                            "ms": int((time.monotonic() - started) * 1000), "at": int(time.time())}
+        raise
+    feed_health[url] = {"source": source, "ok": bool(items), "items": len(items),
+                        "error": None if items else "no items parsed",
+                        "ms": int((time.monotonic() - started) * 1000), "at": int(time.time())}
+    return items
+
+
+def fetch_all_feeds():
+    feeds = {url: (src, url) for _, fl in SECTIONS.values() for src, url in fl}
+    return fetch_many(list(feeds.values()))
+
+
+def feeds_report():
+    """Summary of the feeds this instance has fetched: counts plus the failing ones."""
+    failing = [{"source": h["source"], "url": url, "error": h["error"]}
+               for url, h in sorted(feed_health.items()) if not h["ok"]]
+    return {"checked": len(feed_health), "ok": len(feed_health) - len(failing), "failing": failing}
+
+
 def _fresh(url):
     hit = _cache.get(url)
     return hit and time.time() - hit[0] < FEED_TTL
@@ -320,7 +350,7 @@ def fetch_many(feeds, budget=FETCH_BUDGET):
     todo = {}
     for source, url in feeds:
         if not _fresh(url) and url not in todo:
-            todo[url] = _pool.submit(_fetch, url, source)
+            todo[url] = _pool.submit(_fetch_tracked, url, source)
     if todo:
         done, _ = wait(todo.values(), timeout=budget)
         for url, fut in todo.items():

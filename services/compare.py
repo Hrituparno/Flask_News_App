@@ -217,40 +217,43 @@ def numbers_check(versions):
     return {"status": worst, "metrics": metrics}
 
 
-# Contested vocabulary: label -> words (whole-word, lower-case, with simple inflections).
+# Contested vocabulary: (label, words, neutral words). A group is shown only
+# when outlets chose differently AND at least one choice is outside the
+# neutral set: "killed" vs "died" is just style, "killed" vs "massacred" is framing.
 WORD_CHOICE = [
     ("Describing armed groups", ("militant", "militants", "terrorist", "terrorists", "fighter", "fighters",
                                  "rebel", "rebels", "insurgent", "insurgents", "gunman", "gunmen",
-                                 "jihadist", "jihadists", "extremist", "extremists", "resistance")),
+                                 "jihadist", "jihadists", "extremist", "extremists", "resistance"), set()),
     ("Describing deaths", ("killed", "died", "dead", "massacre", "massacred", "slaughtered", "murdered",
-                           "slain", "perished")),
+                           "slain", "perished"), {"killed", "died", "dead", "slain", "perished"}),
     ("Describing crowds", ("protesters", "protestors", "demonstrators", "rioters", "mob", "activists",
-                           "agitators")),
-    ("Describing the state", ("regime", "government", "administration", "junta")),
-    ("Describing territory", ("occupied", "disputed", "annexed", "contested")),
+                           "agitators"), {"protesters", "protestors", "demonstrators"}),
+    ("Describing the state", ("regime", "government", "administration", "junta"), {"government", "administration"}),
+    ("Describing territory", ("occupied", "disputed", "annexed", "contested"), set()),
     ("Describing statements", ("claimed", "claims", "admitted", "admits", "insisted", "insists", "alleged",
-                               "alleges", "denied", "denies")),
+                               "alleges", "denied", "denies"), set()),
     ("Describing the attack", ("attack", "strike", "strikes", "raid", "bombing", "assault", "operation",
-                               "offensive")),
+                               "offensive"), {"attack", "strike", "strikes"}),
 ]
 _WORD = re.compile(r"[a-z]+")
 
 
 def word_choice(versions):
-    """[{label, choices: [{source, words}]}] where outlets picked different words."""
+    """[{label, choices: [{source, words}]}] where outlets framed the event differently."""
     texts = {}
     for v in versions:
         src = (v.get("source") or {}).get("name") or "?"
         texts.setdefault(src, set()).update(_WORD.findall(f"{v.get('title') or ''} {v.get('description') or ''}".lower()))
     out = []
-    for label, vocab in WORD_CHOICE:
+    for label, vocab, neutral in WORD_CHOICE:
         choices = []
         for src, words in texts.items():
             used = [w for w in vocab if w in words]
             if used:
                 choices.append({"source": src, "words": used[:3]})
         distinct = {tuple(c["words"]) for c in choices}
-        if len(choices) >= 2 and len(distinct) >= 2:
+        loaded = any(w not in neutral for c in choices for w in c["words"])
+        if len(choices) >= 2 and len(distinct) >= 2 and loaded:
             out.append({"label": label, "choices": choices})
     return out
 

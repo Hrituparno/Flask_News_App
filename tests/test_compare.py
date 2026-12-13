@@ -96,6 +96,12 @@ def test_word_choice_shows_different_vocabulary():
     assert "Describing the attack" not in groups       # everyone said "attack": nothing to show
 
 
+def test_neutral_style_differences_are_not_framing():
+    assert word_choice([v("A", "11 killed in blast"), v("B", "11 dead in blast")]) == []
+    found = word_choice([v("A", "11 killed in village"), v("B", "Village massacre leaves 11 dead")])
+    assert found and found[0]["label"] == "Describing deaths"
+
+
 def test_compare_none_for_single_outlet_or_nothing_found():
     assert compare([v("A", "Bus crash kills 11")]) is None
     assert compare([v("A", "Markets rally"), v("B", "Stocks climb")]) is None

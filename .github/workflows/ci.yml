@@ -33,3 +33,30 @@ jobs:
           node-version: "22"
       - name: Run JavaScript tests (on-device search logic)
         run: node --test tests/js/*.test.js
+
+  browser:
+    # The real app in Chromium with sample feeds and a stand-in model: keyboard
+    # use, Analyze, Escape, Ask, Follow, offline, phone + desktop widths, no
+    # Content Security Policy violations, and an axe accessibility check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest playwright
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install axe-core (accessibility rules)
+        run: npm install --no-save axe-core@4
+      - name: Browser tests
+        env:
+          E2E: "1"
+          AXE_PATH: node_modules/axe-core/axe.min.js
+        run: python -m pytest tests/e2e -q

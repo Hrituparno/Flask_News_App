@@ -295,18 +295,18 @@
     const img = safeUrl(art.urlToImage) || fallback;
     const imageBlock = `
       <div class="news-image-wrapper ${featured ? 'h-100' : ''}">
-        <button class="bookmark-btn" type="button" aria-label="Bookmark story" aria-pressed="false">🔖</button>
+        <button class="bookmark-btn" type="button" aria-label="Save story for offline reading" aria-pressed="false">🔖</button>
         <img src="${esc(img)}" class="news-image" alt="" decoding="async"
              ${featured ? 'fetchpriority="high"' : 'loading="lazy"'} width="800" height="450">
         <span class="card-badge">${esc(art.source?.name || 'News')}</span>
         ${featured ? '<span class="trending-badge">Top Story</span>' : ''}
         <div class="card-chips" hidden></div>
       </div>`;
-    const analyzeBtn = `<button class="btn btn-sm btn-ai w-100 py-2" data-action="analyze" type="button">🔍 Analyze</button>`;
+    const analyzeBtn = `<button class="btn btn-sm btn-ai w-100 py-2" data-action="analyze" type="button" aria-label="Analyze: ${esc(art.title || 'this story')}">🔍 Analyze</button>`;
     if (featured) {
       return `${imageBlock}
         <div class="featured-content">
-          <h2 class="display-5 fw-bold mb-3">${esc(art.title)}</h2>
+          <h2 class="display-5 fw-bold mb-3"><button type="button" class="card-open">${esc(art.title)}</button></h2>
           <p class="opacity-75 mb-4 fs-5 d-none d-md-block">${esc(art.description || '')}</p>
           <div class="d-flex justify-content-between align-items-center gap-3">
             <span class="small opacity-75">${esc(timeAgo(art.publishedAt))}</span>
@@ -316,7 +316,7 @@
     }
     return `${imageBlock}
       <div class="card-body p-4 d-flex flex-column">
-        <h5 class="card-title">${esc(art.title)}</h5>
+        <h5 class="card-title"><button type="button" class="card-open">${esc(art.title)}</button></h5>
         <p class="card-text mb-4">${esc(art.description || '')}</p>
         <div class="mt-auto">
           <div class="d-flex justify-content-between align-items-center mb-3">
@@ -330,9 +330,9 @@
   function buildCard(art, { featured = false, idx = 0 } = {}) {
     const card = document.createElement('article');
     card.className = featured ? 'news-card featured-card' : 'news-card h-100';
-    card.tabIndex = 0;
-    card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', art.title || 'Open story');
+    // The headline is the keyboard/screen-reader control (a real <button>); a
+    // click anywhere on the card still opens it. A card that was itself a
+    // button nested the bookmark/analyze buttons inside another control.
     card.innerHTML = cardInner(art, featured);
     card._article = art;
 
@@ -618,11 +618,6 @@
       if (e.target.closest('[data-action="analyze"]')) { e.stopPropagation(); openArticle(card._article, { analyze: true }); return; }
       if (e.target.closest('[data-action="coverage"]')) { e.stopPropagation(); openArticle(card._article, { focus: 'coverage' }); return; }
       openArticle(card._article);
-    });
-    document.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('news-card') && e.target._article) {
-        e.preventDefault(); openArticle(e.target._article);
-      }
     });
 
     document.getElementById('search-form')?.addEventListener('submit', (e) => {

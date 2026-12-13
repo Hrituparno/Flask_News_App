@@ -169,15 +169,34 @@ def test_feed_payload_mood_covers_whole_section_not_just_page(client, monkeypatc
 
 
 def test_service_worker_caches_every_app_script():
-    """A script missing from the SW shell list breaks offline use; a stale
-    VERSION serves last release's JS with this release's HTML."""
+    """A script missing from the SW shell list breaks offline use."""
     import os
     import re
     root = os.path.join(os.path.dirname(__file__), "..")
     sw = open(os.path.join(root, "static", "sw.js")).read()
     base = open(os.path.join(root, "templates", "base.html")).read()
-    scripts = set(re.findall(r"filename='(js/[\w.-]+\.js)'", base))
+    scripts = set(re.findall(r"asset\('(js/[\w.-]+\.js)'\)", base))
     assert scripts, "no scripts found in base.html"
     for path in scripts:
-        assert f"'/static/{path}'" in sw, f"{path} is loaded by base.html but not cached by sw.js"
-    assert re.search(r"const VERSION = 'nfx-v\d+'", sw)
+        assert f"`/static/{path}?v=${{V}}`" in sw, f"{path} is loaded by base.html but not cached by sw.js"
+
+
+def test_every_release_versions_assets_and_the_service_worker(monkeypatch):
+    """Static files are cached for a year at the CDN, so each deploy must change
+    their URLs and the service worker's cache name, automatically."""
+    import importlib
+    import re
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "1a2b3c4d5e6f")
+    mod = importlib.reload(app_module)
+    try:
+        client = mod.app.test_client()
+        html = client.get("/bookmarks").get_data(as_text=True)
+        assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+        assert assets and all(a.endswith("?v=1a2b3c4d") for a in assets), assets
+        sw = client.get("/sw.js")
+        code = sw.get_data(as_text=True)
+        assert "__ASSET_VERSION__" not in code and "const V = '1a2b3c4d'" in code
+        assert sw.headers["Cache-Control"] == "no-cache"
+    finally:
+        monkeypatch.delenv("VERCEL_GIT_COMMIT_SHA")
+        importlib.reload(app_module)

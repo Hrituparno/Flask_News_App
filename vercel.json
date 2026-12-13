@@ -4,9 +4,21 @@
         {
             "src": "app.py",
             "use": "@vercel/python"
+        },
+        {
+            "src": "static/**",
+            "use": "@vercel/static"
         }
     ],
     "routes": [
+        {
+            "src": "/static/(.*)",
+            "headers": {
+                "cache-control": "public, max-age=31536000, immutable",
+                "x-content-type-options": "nosniff"
+            },
+            "dest": "/static/$1"
+        },
         {
             "src": "/(.*)",
             "dest": "app.py"

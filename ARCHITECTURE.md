@@ -132,8 +132,10 @@ The project uses three different approaches, and the choice for each is the poin
 - **Per-IP rate limits** in separate buckets, so image lookups can't consume the AI budget.
 - Model output and feed text are rendered with `textContent` or escaped, never as raw HTML.
 - No secrets in the repo; keys live only in Vercel environment variables.
+- **Security headers:** a Content Security Policy that allows only the app, Bootstrap's CDN, Google Fonts and the on-device model's downloads. The two inline dark-mode scripts are allowed by their sha256 hashes, computed from the template at startup, and a test fails if any inline script on a rendered page isn't covered. It ships report-only first: violations post to `/api/csp-report` and land in the runtime logs, and every browser test fails on any violation. Also `nosniff`, `Referrer-Policy`, `Permissions-Policy` and `X-Frame-Options: DENY`.
 
 ### 3.9 Performance (aiming for 60fps)
+- **Static files from the CDN, not Python.** An audit of the response headers found every script served by the Python function with `no-cache`, so a page view cost about 11 function runs. `vercel.json` now routes `/static/` to Vercel's static hosting, cached for a year (`immutable`). Each deploy stamps its commit into every asset URL (`?v=1a2b3c4d`) and into the service worker's cache name, so long caching never serves a mixed release, and no manual cache bump is needed.
 - Blur is used only on fixed surfaces; cards are solid.
 - Transitions animate `transform` and `opacity` only.
 - `content-visibility: auto` skips off-screen cards, and skeleton shimmers move with `transform`.
@@ -141,7 +143,8 @@ The project uses three different approaches, and the choice for each is the poin
 
 ## 4. Testing
 
-- **236 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
+- **245 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
+- **13 browser tests** (`tests/e2e`, a second CI job) run the real app in Chromium with sample feeds and a stand-in model. They cover keyboard use, Analyze, Escape, ✨ Ask, Follow, offline mode, 5 screen widths, zero Content Security Policy violations, and an **axe** accessibility check in light and dark mode. The first run found white-on-indigo buttons at 4.46:1 contrast (fixed to 6.3:1). CI's slower browser also caught a race: the 🔔 bell appeared only after the server answered.
 - **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
   - that every section is live, not the demo fallback;
@@ -168,5 +171,6 @@ The project uses three different approaches, and the choice for each is the poin
 | Sources | 12 publishers (5 global, 7 Indian), 42 feeds across 13 sections + GDELT worldwide search |
 | Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
 | AI calls per analysis | **1** with a key, **0** without; cached 24 h |
-| Tests | **232** pytest + **6** Node, no network |
+| Tests | **245** pytest + **7** Node + **13** browser (Chromium, axe), no network |
+| Function runs per page view | **1** (was ~11 before static files moved to the CDN) |
 | On-device model | all-MiniLM-L6-v2 (quantised), ~23 MB once, cached |

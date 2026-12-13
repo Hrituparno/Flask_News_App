@@ -6,22 +6,23 @@
  * - API calls and images are never cached here; saved stories carry their own
  *   text in LocalStorage, and missing images fall back to gradient placeholders.
  */
-// Bump on every release that changes app files: activate() then deletes the
-// old cache, so returning readers don't get last release's JS/CSS with this
-// release's HTML (stale-while-revalidate would otherwise serve the old copy once).
-const VERSION = 'nfx-v4';
+// The server replaces __ASSET_VERSION__ with the deploy's commit (app.py), so
+// every release gets a fresh cache automatically: activate() deletes the old
+// one, and the shell below is the exact versioned files this release's HTML loads.
+const V = '__ASSET_VERSION__';
+const VERSION = `nfx-${V}`;
 const SHELL = [
   '/bookmarks',
-  '/static/style.css',
-  '/static/js/core.js',
-  '/static/js/analyze.js',
-  '/static/js/ask.js',
-  '/static/js/commute.js',
-  '/static/js/saved.js',
-  '/static/js/coverage.js',
-  '/static/js/semantic-core.js',
-  '/static/js/semantic.js',
-  '/static/js/follow.js',
+  `/static/style.css?v=${V}`,
+  `/static/js/core.js?v=${V}`,
+  `/static/js/analyze.js?v=${V}`,
+  `/static/js/ask.js?v=${V}`,
+  `/static/js/commute.js?v=${V}`,
+  `/static/js/saved.js?v=${V}`,
+  `/static/js/coverage.js?v=${V}`,
+  `/static/js/semantic-core.js?v=${V}`,
+  `/static/js/semantic.js?v=${V}`,
+  `/static/js/follow.js?v=${V}`,
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js',
 ];

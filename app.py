@@ -1,10 +1,12 @@
 import json
 import logging
 import os
+import re
 import time
 from collections import defaultdict, deque
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, jsonify, render_template, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from services import extract, features, follow, llm, news, og
 from services.demo_data import DEMO_ARTICLES
@@ -21,6 +23,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("newsflash")
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
 PAGE_SIZE = 20
 
@@ -289,10 +292,107 @@ def api_image():
     return resp
 
 
+# ---------------------------------------------------------------------------
+# Security headers
+# ---------------------------------------------------------------------------
+def _inline_script_hashes():
+    """sha256 of each inline <script> in base.html (the dark-mode boot lines),
+    so the Content Security Policy can allow exactly those and nothing else."""
+    import base64
+    import hashlib
+    path = os.path.join(app.root_path, "templates", "base.html")
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    hashes = []
+    for attrs, body in re.findall(r"<script([^>]*)>(.*?)</script>", html, flags=re.S):
+        if "src=" in attrs or "application/json" in attrs:
+            continue
+        digest = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode()
+        hashes.append(f"'sha256-{digest}'")
+    return hashes
+
+
+CDN = "https://cdn.jsdelivr.net"
+CSP = "; ".join([
+    "default-src 'self'",
+    # Bootstrap and Transformers.js come from jsdelivr; WebAssembly runs the on-device model
+    f"script-src 'self' {CDN} 'wasm-unsafe-eval' " + " ".join(_inline_script_hashes()),
+    f"style-src 'self' 'unsafe-inline' {CDN} https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",                       # news photos come from many publishers
+    f"connect-src 'self' {CDN} https://huggingface.co https://*.huggingface.co https://*.hf.co",
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "report-uri /api/csp-report",
+])
+# Report-only until real browsers confirm nothing legitimate is blocked; then CSP_MODE=enforce.
+CSP_HEADER = ("Content-Security-Policy" if os.environ.get("CSP_MODE") == "enforce"
+              else "Content-Security-Policy-Report-Only")
+
+
+@app.after_request
+def _security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    if resp.mimetype == "text/html":
+        resp.headers.setdefault(CSP_HEADER, CSP)
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+    return resp
+
+
+@app.route('/api/csp-report', methods=['POST'])
+def csp_report():
+    """Browsers post policy violations here; they land in the runtime logs."""
+    if _rate_limited("csp", 60):
+        return "", 204
+    report = (request.get_json(silent=True, force=True) or {}).get("csp-report") or {}
+    log.warning("CSP %s blocked %s on %s", str(report.get("violated-directive", "?"))[:80],
+                str(report.get("blocked-uri", "?"))[:160], str(report.get("document-uri", "?"))[:120])
+    return "", 204
+
+
+# Every deploy stamps its commit into asset URLs (/static/js/core.js?v=1a2b3c4d)
+# and into the service worker's cache name. The CDN can then cache static files
+# for a year, and returning readers never mix one release's HTML with another's JS.
+ASSET_VERSION = re.sub(r"[^0-9a-zA-Z]", "", os.environ.get("VERCEL_GIT_COMMIT_SHA") or "dev")[:8] or "dev"
+
+
+@app.context_processor
+def _asset_helper():
+    return {"asset": lambda filename: url_for('static', filename=filename, v=ASSET_VERSION)}
+
+
+@app.route('/manifest.webmanifest')
+def manifest():
+    """Makes the app installable ('Add to Home screen'); icon URLs carry the release version."""
+    asset = _asset_helper()["asset"]
+    data = {
+        "name": "NewsFlash X", "short_name": "NewsFlash",
+        "description": "Free world and India news: compare coverage, check numbers, ask with on-device AI.",
+        "start_url": "/", "scope": "/", "display": "standalone",
+        "background_color": "#f8fafc", "theme_color": "#6366f1",
+        "icons": [
+            {"src": asset("img/icon-192.png"), "sizes": "192x192", "type": "image/png"},
+            {"src": asset("img/icon-512.png"), "sizes": "512x512", "type": "image/png"},
+            {"src": asset("img/icon-maskable-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }
+    resp = app.response_class(json.dumps(data), mimetype="application/manifest+json")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
 @app.route('/sw.js')
 def service_worker():
     """Served from the site root so it can control every page (offline Saved tab)."""
-    resp = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
+    with open(os.path.join(app.static_folder, 'sw.js'), encoding='utf-8') as f:
+        code = f.read().replace('__ASSET_VERSION__', ASSET_VERSION)
+    resp = app.response_class(code, mimetype='application/javascript')
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Service-Worker-Allowed"] = "/"
     return resp
@@ -345,7 +445,8 @@ def status():
         corpus = news.corpus()   # what /api/corpus sends phones before the first on-device search
         extra["corpus"] = {"stories": len(corpus), "kb": round(len(json.dumps(corpus)) / 1024)}
     return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
-            "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health,
+            "news": "rss+gdelt" if news.GDELT_ENABLED else "rss", "sections": list(news.SECTIONS),
+            "gdelt": {**news.gdelt.health, "enabled": news.GDELT_ENABLED},
             "feeds": news.feeds_report(), **extra}
 
 

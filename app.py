@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import time
@@ -338,11 +339,14 @@ def api_follow_check():
 def status():
     # ?check=1 fetches every feed first (each is cached for 15 min), so the
     # report covers all of them rather than only those this instance has used.
+    extra = {}
     if request.args.get("check") == "1":
         news.fetch_all_feeds()
+        corpus = news.corpus()   # what /api/corpus sends phones before the first on-device search
+        extra["corpus"] = {"stories": len(corpus), "kb": round(len(json.dumps(corpus)) / 1024)}
     return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
             "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health,
-            "feeds": news.feeds_report()}
+            "feeds": news.feeds_report(), **extra}
 
 
 if __name__ == '__main__':

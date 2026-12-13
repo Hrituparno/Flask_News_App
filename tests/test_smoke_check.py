@@ -128,6 +128,7 @@ def test_status_reports_failing_feeds(monkeypatch):
     assert feeds["checked"] == len({u for _, fl in news.SECTIONS.values() for _, u in fl})
     assert [f["source"] for f in feeds["failing"]] == ["BusinessLine"]
     assert "403" in feeds["failing"][0]["error"]
+    assert data["corpus"]["stories"] > 0 and data["corpus"]["kb"] >= 0
 
 
 def test_smoke_check_lists_dead_feeds_without_failing(site, monkeypatch):

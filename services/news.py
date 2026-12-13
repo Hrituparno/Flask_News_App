@@ -129,9 +129,12 @@ _lock = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="feed")
 
 
+BLINDSPOTS = "blindspots"
+
+
 def resolve(section):
     section = ALIASES.get(section, section)
-    return section if section in SECTIONS else "top"
+    return section if section in SECTIONS or section == BLINDSPOTS else "top"
 
 
 # --------------------------------------------------------------------- parsing
@@ -276,6 +279,7 @@ def parse_feed(raw, source):
         if not title or not link.startswith(("https://", "http://")):
             continue
         published, ts = _published(e, feed_ts)
+        undated = bool(ts) and not _published(e)[1]   # its time is the feed's, not its own
         desc = _description(e)
         out.append({
             "source": {"name": source},
@@ -286,6 +290,7 @@ def parse_feed(raw, source):
             "publishedAt": published,
             "content": "",
             "_ts": ts,
+            "_ts_feed": undated,   # borrowed the feed's time: not used for "reported first"
             "_sig": signature(title, desc),   # computed once per fetch, reused for clustering
             "mood": score_article(title, desc),
         })
@@ -441,7 +446,7 @@ def _finalize(articles, interleave=True, extra_pool=(), limit=MAX_PER_SECTION):
 CORPUS_LIMIT = 600
 # What the browser needs to search and open a story; the rest stays on the server.
 CORPUS_FIELDS = ("title", "description", "url", "source", "publishedAt", "urlToImage",
-                 "sources_count", "coverage", "compare")
+                 "sources_count", "coverage", "compare", "lens", "first")
 
 
 def corpus():
@@ -452,8 +457,26 @@ def corpus():
     return [{k: a[k] for k in CORPUS_FIELDS if k in a} for a in stories]
 
 
+BLINDSPOTS_LABEL = "Blindspots"
+BLINDSPOTS_NOTE = ("Stories only one side covered: several Indian outlets but no international one, "
+                   "or India stories that only international outlets carried. Matched across all "
+                   f"{len({u for _, fl in SECTIONS.values() for _, u in fl})} feeds, no AI.")
+
+
+def get_blindspots():
+    """One-sided stories from every feed, most-covered first."""
+    stories = _finalize(fetch_all_feeds(), interleave=False, limit=CORPUS_LIMIT)
+    picked = [a for a in stories if (a.get("lens") or {}).get("blindspot")]
+    picked.sort(key=lambda a: a.get("publishedAt") or "", reverse=True)
+    picked.sort(key=lambda a: a.get("sources_count", 1), reverse=True)   # stable: newest within a tie
+    return {"section": BLINDSPOTS, "label": BLINDSPOTS_LABEL, "articles": picked,
+            "note": BLINDSPOTS_NOTE, "mood": summarize_mood(picked)}
+
+
 def get_section(section):
     section = resolve(section)
+    if section == BLINDSPOTS:
+        return get_blindspots()
     label, feeds = SECTIONS[section]
     own = fetch_many(feeds)
     own_urls = {a["url"] for a in own}

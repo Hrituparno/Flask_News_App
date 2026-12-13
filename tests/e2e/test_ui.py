@@ -32,6 +32,28 @@ def test_numbers_check_flags_conflicting_death_tolls(make_page):
     assert "11" in text and "14" in text and "Reports conflict" in text
 
 
+def test_blindspots_page_shows_one_sided_story_with_its_lens(make_page):
+    page = make_page().go("/?category=blindspots")
+    assert "one side" in page.locator("#feedNote").inner_text()
+    assert page.locator(".category-link.active").inner_text().strip() == "🔦 Blindspots"
+    chip = page.locator(".chip-lens").first
+    assert "Only Indian outlets" in chip.inner_text()
+    assert page.locator(".news-card").count() == 1          # the two-sided stories are not here
+    chip.click()
+    page.wait_for_selector("#coverageSection .lens-box")
+    text = page.locator(".lens-box").inner_text()
+    assert "Only Indian outlets covered this" in text
+    assert "Reported first by The Hindu, 1 h before Times of India" in " ".join(text.split())
+
+
+def test_two_sided_story_says_india_and_abroad(make_page):
+    page = make_page().go()
+    page.locator(".chip-figures").first.click()             # the Himachal bus story: The Hindu + BBC News
+    page.wait_for_selector("#coverageSection .lens-box")
+    assert "Covered in India and abroad" in page.locator(".lens-box").inner_text()
+    assert page.locator(".chip-lens").count() == 1          # only the Vandalur story, not this one
+
+
 def test_question_in_search_box_opens_ask_and_answers(make_page):
     page = make_page().go("/?category=top")
     page.fill("#search-form input", "What is happening with interest rates?")
@@ -99,5 +121,12 @@ def test_no_serious_accessibility_violations(make_page, theme):
     page.click("#hero-section .card-open")
     page.click("#analyzeBtn")
     page.wait_for_selector(".bait-checks")
+    problems = _axe(page)
+    assert not problems, json.dumps(problems, indent=1)
+    # Blindspots page with the coverage lens open
+    pg.close_dialogs()
+    page.goto(pg.base + "/?category=blindspots")
+    page.locator(".chip-lens").first.click()
+    page.wait_for_selector("#coverageSection .lens-box")
     problems = _axe(page)
     assert not problems, json.dumps(problems, indent=1)

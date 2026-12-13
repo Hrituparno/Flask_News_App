@@ -21,6 +21,7 @@ into A's cluster. Each cluster keeps at most one article per source.
 import re
 
 from .compare import compare
+from . import lens as coverage_lens
 
 MAX_GAP_SECONDS = 48 * 3600
 
@@ -214,6 +215,8 @@ def cluster(articles, extra_pool=()):
                     seen_urls.add(b["url"])
                     break
 
+    pool = list(articles) + list(extra_pool)   # every report, for the lens's event-level check
+    word_df = None                             # computed once, only if some group needs the check
     out = []
     for c in clusters:
         primary = _pick_primary(c["members"])
@@ -228,5 +231,13 @@ def cluster(articles, extra_pool=()):
             found = compare([primary] + others)   # numbers check + word choice, no AI
             if found:
                 item["compare"] = found
+        if word_df is None and len(c["sources"]) > 1:
+            word_df = coverage_lens.word_df(pool)
+        spread = coverage_lens.lens(c["members"], pool, word_df or {})   # Indian vs international outlets
+        if spread:
+            item["lens"] = spread
+        lead = coverage_lens.first(c["members"])
+        if lead:
+            item["first"] = lead
         out.append(item)
     return out

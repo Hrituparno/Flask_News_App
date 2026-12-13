@@ -231,6 +231,12 @@
       parts.push(`<button type="button" class="chip chip-coverage" data-action="coverage"
         title="Compare how ${art.sources_count} outlets cover this story">🗞️ Covered by ${art.sources_count} sources</button>`);
     }
+    const spot = art.lens?.blindspot;
+    if (spot) {
+      parts.push(`<button type="button" class="chip chip-lens" data-action="coverage"
+        title="${spot === 'india' ? 'No international outlet has this story' : 'No Indian outlet has this India story'}">🔦 ${
+        spot === 'india' ? 'Only Indian outlets' : 'Only international outlets'}</button>`);
+    }
     const figures = art.compare?.numbers?.status;
     if (figures === 'conflict' || figures === 'varies') {
       parts.push(`<button type="button" class="chip chip-figures ${figures === 'conflict' ? 'is-conflict' : ''}" data-action="coverage"

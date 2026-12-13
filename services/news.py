@@ -59,7 +59,7 @@ SECTIONS = {
         # Indian economy and banking (RBI, markets, budget)
         ("Mint", "https://www.livemint.com/rss/economy"),
         ("The Economic Times", "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms"),
-        ("Business Standard", "https://www.business-standard.com/rss/economy-102.rss"),
+        ("BusinessLine", "https://www.thehindubusinessline.com/economy/feeder/default.rss"),
     ]),
     "technology": ("Technology", [
         ("BBC News", f"{BBC}/technology/rss.xml"),
@@ -394,7 +394,7 @@ def _cached_pool():
 # endpoint from becoming an open proxy for arbitrary URLs.
 PUBLISHER_DOMAINS = ("bbc.co.uk", "bbc.com", "aljazeera.com", "dw.com", "npr.org", "theguardian.com",
                      "thehindu.com", "indianexpress.com", "hindustantimes.com", "indiatimes.com",
-                     "livemint.com", "business-standard.com")
+                     "livemint.com", "thehindubusinessline.com")
 
 
 def remember_urls(articles):

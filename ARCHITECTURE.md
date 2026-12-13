@@ -114,7 +114,13 @@ flowchart LR
 
 ## 4. Testing
 
-- **181 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed.
+- **187 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint and the suite on every push and PR.
+- **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
+  - that every section is live, not the demo fallback;
+  - that responses stay within the 8 s budget;
+  - **search relevance:** it searches a name from today's top headline and checks that every result contains it.
+  
+  This exists because of a real bug: substring matching made "RBI" match "Se**rbi**a", and "RBI repo rate" returned 60 stories about a Serbian factory blast. Every unit test passed. The checker's own tests replay that bug to prove it would fail.
 - They cover feed edge cases (RDF dates, tracking pixels, run-on summaries), the clustering pairs, the budget and timeout behaviour, provider fallback and retired models, SSRF and allowlists, cache headers, and the no-AI engine.
 - **Live verification on Vercel previews** caught things unit tests couldn't. DW's alternative feed had no images either, so that change was reverted. NPR's real feed gave its photos through `content:encoded`.
 

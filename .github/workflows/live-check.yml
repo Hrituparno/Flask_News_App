@@ -1,0 +1,41 @@
+name: Live site check
+
+# Checks the deployed site against today's real news: sections load, search
+# is fast and relevant. Runs every 6 hours, after each production deploy, and
+# on demand (Actions tab -> Live site check -> Run workflow).
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Site to check (defaults to production)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    # For deploy events, only run once a production deployment succeeds
+    if: >
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SMOKE_URL: ${{ inputs.url || vars.SMOKE_URL || 'https://flask-news-app.vercel.app' }}
+      VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Wait for a fresh deployment to warm up
+        if: github.event_name == 'deployment_status'
+        run: sleep 20
+      - name: Smoke check
+        run: python scripts/smoke_check.py "$SMOKE_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -o pipefail {0}

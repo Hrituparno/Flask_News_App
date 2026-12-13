@@ -1120,3 +1120,32 @@ body.is-offline .navbar { box-shadow: inset 0 -3px 0 #f59e0b; }
 .dark-mode .voice-chip { background: rgba(129, 140, 248, 0.15); color: #c7d2fe; }
 
 .feed-note { font-size: 0.85rem; opacity: 0.6; margin-top: 0.25rem; }
+
+/* ---- Coverage intelligence: numbers check + word choice ---- */
+.chip-figures { background: rgba(245, 158, 11, 0.95); }
+.chip-figures.is-conflict { background: rgba(244, 63, 94, 0.95); }
+.chip-figures:hover { transform: translateY(-1px); }
+.numbers-check, .word-choice {
+  margin-bottom: 0.9rem; padding: 0.85rem 0.95rem; border-radius: 1rem;
+  background: rgba(99, 102, 241, 0.05); border: 1px solid rgba(99, 102, 241, 0.12);
+}
+.dark-mode .numbers-check, .dark-mode .word-choice { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.07); }
+.coverage-subhead { font-weight: 700; font-size: 0.9rem; margin-bottom: 0.5rem; }
+.numbers-row + .numbers-row { margin-top: 0.6rem; }
+.numbers-label { font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; }
+.numbers-status { font-size: 0.7rem; padding: 0.1rem 0.5rem; border-radius: 1rem; font-weight: 700; }
+.numbers-status.is-conflict { background: rgba(244, 63, 94, 0.15); color: #e11d48; }
+.numbers-status.is-varies { background: rgba(245, 158, 11, 0.18); color: #b45309; }
+.numbers-status.is-agree { background: rgba(16, 185, 129, 0.15); color: #047857; }
+.dark-mode .numbers-status.is-conflict { color: #fda4af; }
+.dark-mode .numbers-status.is-varies { color: #fcd34d; }
+.dark-mode .numbers-status.is-agree { color: #6ee7b7; }
+.numbers-reports { list-style: none; padding: 0; margin: 0.35rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.numbers-reports li { display: flex; align-items: baseline; gap: 0.4rem; font-size: 0.8rem; padding: 0.25rem 0.6rem; border-radius: 0.6rem; background: rgba(100, 116, 139, 0.08); }
+.numbers-source { opacity: 0.75; }
+.numbers-time { font-size: 0.7rem; opacity: 0.6; }
+.word-choice-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.75rem; font-size: 0.8rem; }
+.word-choice-row + .word-choice-row { margin-top: 0.4rem; }
+.word-choice-label { font-weight: 600; min-width: 11rem; }
+.word-choice-item span { opacity: 0.7; margin-right: 0.25rem; }
+.word-choice-item q { font-weight: 700; quotes: "“" "”"; }

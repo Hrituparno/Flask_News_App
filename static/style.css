@@ -1250,3 +1250,22 @@ nav.navbar.nav-hidden { transform: translateY(-110%); }
    text (a purple "Read" glowing next to "Read at source"). Near-opaque reads cleanly. */
 .modal-content.glass { background: rgba(248, 250, 252, 0.97); }
 .dark-mode .modal-content.glass { background: rgba(30, 41, 59, 0.97); }
+
+/* Clickbait card: the two checks behind the level, and what clickbait means */
+.bait-checks { list-style: none; padding: 0; margin: 0.6rem 0 0; font-size: 0.82rem; }
+.bait-checks li { display: flex; gap: 0.4rem; align-items: flex-start; padding: 0.15rem 0; line-height: 1.35; }
+.bait-checks li.is-ok { color: #047857; }
+.bait-checks li.is-warn { color: #b45309; }
+.bait-checks li.is-bad { color: #e11d48; }
+.bait-checks li.is-info { opacity: 0.8; }
+.dark-mode .bait-checks li.is-ok { color: #6ee7b7; }
+.dark-mode .bait-checks li.is-warn { color: #fcd34d; }
+.dark-mode .bait-checks li.is-bad { color: #fda4af; }
+.bait-help { margin-top: 0.45rem; font-size: 0.8rem; }
+.bait-help summary { cursor: pointer; color: var(--primary); font-weight: 600; width: fit-content; }
+.dark-mode .bait-help summary { color: #c7d2fe; }
+.bait-help p { margin: 0.35rem 0 0; opacity: 0.85; line-height: 1.45; }
+.an-tile-bait .p360-signals { margin-top: 0.4rem; }
+/* Desktop: the clickbait card now carries text, so give it its own row */
+.an-row { grid-template-columns: 1fr 1fr; }
+.an-row > .an-tile-bait { grid-column: 1 / -1; }

@@ -68,7 +68,7 @@ def _sentences(text):
 ANALYZE_SYSTEM = """You are a concise news editor and media-literacy analyst. Read the article and return ONE JSON object, nothing else, with exactly these keys:
 
 {
-  "summary": ["3 bullets, each one sentence, max 25 words, facts from the text only"],
+  "summary": ["up to 5 bullets (3 if the text is short), each one sentence, max 35 words, facts from the text only"],
   "clickbait": "Low" | "Medium" | "High",
   "clickbait_reason": "one sentence on why, referring to the headline and framing",
   "signals": ["up to 4 short phrases quoted from the headline/text that drove the clickbait or tone call"],
@@ -128,7 +128,7 @@ def _clean_analysis(data):
     bait = str(data.get("clickbait") or "").strip().capitalize()
     bait = {"Med": "Medium", "Moderate": "Medium", "None": "Low", "Minimal": "Low"}.get(bait, bait)
     return {
-        "summary": lst("summary", 3),
+        "summary": lst("summary", 5),
         "clickbait": bait if bait in LEVELS else "Medium",
         "clickbait_reason": str(data.get("clickbait_reason") or "").strip()[:400],
         "signals": lst("signals", 4, 80),

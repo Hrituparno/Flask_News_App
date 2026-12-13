@@ -69,14 +69,15 @@ def test_clickbait_levels(title, level):
 
 def test_headline_not_backed_by_body_raises_clickbait():
     body_terms = set(smart._terms(STORY))
-    plain, _, _ = smart.clickbait(TITLE, body_terms)
-    unsupported, why, _ = smart.clickbait("Celebrity chef opens floating restaurant on volcano", body_terms)
+    plain, _, _, ok = smart.clickbait(TITLE, body_terms)
+    unsupported, why, _, bad = smart.clickbait("Celebrity chef opens floating restaurant on volcano", body_terms)
     assert plain == "Low" and unsupported in ("Medium", "High") and "appear in the article" in why
+    assert ok["support"] >= 0.6 and bad["support"] < 0.4 and bad["flags"] == []   # support isn't a "flag"
 
 
 def test_tone_objective_for_attributed_reporting():
     label, framing = smart.tone(STORY, ARTICLE["url"], TITLE)
-    assert label == "Objective" and "attributions" in framing
+    assert label == "Objective" and framing.startswith("It cites sources") and "quotes people directly" in framing
 
 
 def test_tone_opinion_page_and_language():
@@ -185,3 +186,36 @@ def test_ai_still_wins_when_key_present(client, monkeypatch):
 def test_page_shows_no_ai_chips_without_key(client):
     body = client.get("/bookmarks").get_data(as_text=True)
     assert "Who's quoted?" in body and "Explain like I'm 12" not in body
+
+
+def test_tone_framing_reads_naturally_with_nothing_found():
+    _, framing = smart.tone("A short caption about a video report on the weekend.", "https://x.example/videos/1", "Video")
+    assert framing.startswith("No sources are cited or quoted; uses no opinion or emotionally loaded words")
+    assert "0 attributions" not in framing and "0 direct" not in framing and "0 opinion" not in framing
+
+
+def test_clickbait_checks_list_bait_flags():
+    level, _, signals, checks = smart.clickbait("SHOCKING: You won't believe what the council did next!", set())
+    assert level == "High" and checks["support"] is None
+    assert "exclamation mark" in checks["flags"] and signals
+
+
+def test_long_article_gets_five_points_short_page_three():
+    long_text = " ".join([
+        "Harbour City council approved a housing plan on Tuesday that will build 1,200 homes by 2030.",
+        "The mayor said rents for the new flats would be capped at a third of the median local income.",
+        "Opposition councillors argued the budget of 85 million pounds leaves no money for school places.",
+        "Tenants' groups welcomed the vote but warned that repairs to existing estates are years behind.",
+        "Construction is due to start next spring on a former railway yard near the river.",
+        "Engineers told the meeting that flood defences along the waterfront must be raised first.",
+        "Local businesses fear that months of road closures will keep shoppers away from the market.",
+        "A public consultation last year drew more than 4,000 responses, most of them supportive.",
+        "The plan also promises two new bus routes and a cycle path linking the estate to the centre.",
+        "Critics pointed out that a similar scheme in 2019 was abandoned after costs doubled.",
+        "Council officers said independent auditors will publish a progress report every six months.",
+        "Residents will be able to apply for the first homes from the middle of next year.",
+    ] * 2)
+    long = smart.analyze({"title": "Council housing plan", "url": "https://x.example/a"}, long_text, True)
+    assert len(long["summary"]) == 5 and long["words_read"] >= 250
+    short = smart.analyze({"title": "Council housing plan", "url": "https://x.example/a"}, long_text[:600], True)
+    assert len(short["summary"]) <= 3

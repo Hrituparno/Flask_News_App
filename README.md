@@ -8,7 +8,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 |---|---|---|
 | 🌍 **Global feed** | Headlines from BBC, Al Jazeera, DW, NPR and The Guardian, by topic and region, plus an **India** section (The Hindu, The Indian Express, Hindustan Times, Times of India, BBC India) and Indian economy and banking news in **Business** (Mint, The Economic Times, BusinessLine) | 0 (public RSS, no key) |
 | 🔎 **Search the world** | Searches the feeds and, in parallel, thousands of outlets worldwide via the **GDELT** DOC API, then merges and groups the results by event | 0 (GDELT is free and keyless) |
-| 🔍 **360° Bias & Context** | Analyze any story: a 3-point summary, a **clickbait rating** (Low / Medium / High), its tone, **the other side** and **missing context** | **1** AI call, then 0 for 24 h (cached) |
+| 🔍 **360° Bias & Context** | Analyze any story: up to 5 key points, a **clickbait rating** (Low / Medium / High) that shows its two checks (does the article back up the headline? any headline tricks?), its tone, **the other side** and **missing context** | **1** AI call, then 0 for 24 h (cached) |
 | 🌱 **Constructive filter + Global Mood** | One switch hides doomscroll stories and lifts breakthroughs, science and solutions. A gauge shows the feed's mood. | 0 (keyword scoring) |
 | 🎧 **Commute audio** | A hands-free playlist read by your device's own voice, using AI summaries where they exist | 0 (Web Speech API) |
 | 🗞️ **Compare Coverage** | Stories several outlets are covering are grouped into one card with a *Covered by N sources* pill. Open it to see each outlet's headline side by side, with the words only that outlet chose highlighted. | 0 (keyword + name overlap) |
@@ -30,7 +30,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 
 **No AI key? It still works fully.** Without a key, Analyze and Ask run on `services/smart.py`, which reads the article's full text and uses no AI. Nothing is generated, so nothing can be invented:
 
-- **Summary:** the 3 most central sentences, quoted exactly and kept in article order.
+- **Summary:** the 5 most central sentences (3 for short pages), quoted exactly and kept in article order.
 - **Clickbait:** headline bait patterns, plus a check that the article body actually backs up the headline.
 - **Tone:** counts of attributions, quotes, opinion markers and loaded words, and whether it's an opinion page.
 - **Voices:** who is quoted or cited, plus the key figures.

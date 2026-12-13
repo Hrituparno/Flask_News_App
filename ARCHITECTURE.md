@@ -85,7 +85,7 @@ flowchart LR
 
 ### 3.5 Analysis that works with or without AI
 - **No key (the default):** `smart.py` reads the full article and is purely *extractive and counted*, so it cannot invent facts:
-  - the 3 most central sentences, quoted exactly and kept in article order
+  - the 5 most central sentences (3 for short pages), quoted exactly and kept in article order
   - a clickbait check: bait patterns, plus *does the body back up the headline?* (the share of headline key words found in the text)
   - tone from attribution, quote, opinion-marker and loaded-word rates, plus opinion-page URLs
   - who is quoted (titles stripped, "Putin" and "Vladimir Putin" merged)
@@ -141,7 +141,7 @@ The project uses three different approaches, and the choice for each is the poin
 
 ## 4. Testing
 
-- **232 pytest tests + 6 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
+- **236 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
 - **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
   - that every section is live, not the demo fallback;

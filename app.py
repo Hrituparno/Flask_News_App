@@ -173,8 +173,7 @@ def search_view(keyword, page, is_ajax):
         1 for a in results for c in a.get("coverage") or [] if c.get("via") == "gdelt")
     note = (f"{len(results)} stories from {len(outlets)} outlets"
             + (f" · {from_world} found worldwide via GDELT" if from_world else "")
-            + (" · worldwide results still loading, search again in a moment" if world == "pending" else "")
-            ) if results else ("Worldwide results still loading, search again in a moment" if world == "pending" else "")
+            ) if results else ""
     payload = {"articles": items, "heading": f"Results for “{keyword}”", "has_more": has_more,
                "mood": summarize_mood(results), "section": None, "demo": False, "note": note, "world": world}
     if is_ajax:

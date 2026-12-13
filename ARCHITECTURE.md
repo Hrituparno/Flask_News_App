@@ -114,7 +114,7 @@ flowchart LR
 
 ## 4. Testing
 
-- **177 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed.
+- **181 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed.
 - They cover feed edge cases (RDF dates, tracking pixels, run-on summaries), the clustering pairs, the budget and timeout behaviour, provider fallback and retired models, SSRF and allowlists, cache headers, and the no-AI engine.
 - **Live verification on Vercel previews** caught things unit tests couldn't. DW's alternative feed had no images either, so that change was reverted. NPR's real feed gave its photos through `content:encoded`.
 

@@ -190,7 +190,7 @@ def test_slow_gdelt_marks_partial_and_short_cache(feeds, monkeypatch):
     app_module.app.config["TESTING"] = True
     r = app_module.app.test_client().get("/api/search?q=Noto")
     data = r.get_json()
-    assert data["world"] == "pending" and "still loading" in data["note"]
+    assert data["world"] == "pending" and "still loading" not in data["note"]
     assert "s-maxage=60" in r.headers["Cache-Control"]
 
 
@@ -202,3 +202,40 @@ def test_cached_world_results_skip_the_wait(feeds, monkeypatch):
     assert world == "ok" and not calls
     assert "Reuters" in {c["source"]["name"] for a in results for c in a.get("coverage", [])} | {
         a["source"]["name"] for a in results}
+
+
+def _story(title, desc="", ts=1):
+    return {"title": title, "description": desc, "_ts": ts, "url": f"https://x/{abs(hash(title))}",
+            "source": {"name": "X"}}
+
+
+def test_search_matches_whole_words_not_substrings():
+    pool = [
+        _story("Blast at Serbian explosives factory", "Serbia reported 11 dead; rates of injury high"),
+        _story("RBI holds repo rate at 5.5%", "The Reserve Bank of India kept rates unchanged"),
+        _story("Fed raises interest rates", "The Federal Reserve voted to raise rates"),
+    ]
+    got = [a["title"] for a in news.match_stories(pool, "RBI repo rate")]
+    assert got == ["RBI holds repo rate at 5.5%"]
+
+
+def test_search_rare_word_carries_the_query():
+    pool = [_story(f"Rates story {i}", "interest rates") for i in range(5)]
+    # nothing mentions RBI: a common word alone must not flood the results
+    assert news.match_stories(pool, "RBI rate") == []
+
+
+def test_search_stems_and_ignores_stopwords():
+    pool = [_story("Elections in Bihar", "Voters head to the polls"), _story("Bihar floods", "")]
+    got = [a["title"] for a in news.match_stories(pool, "the Bihar election")]
+    assert got == ["Elections in Bihar"]
+
+
+def test_search_does_not_wait_long_for_gdelt(feeds, monkeypatch):
+    def slow(kw, timeout=12.0):
+        time.sleep(4)
+        return []
+    monkeypatch.setattr(news.gdelt, "search", slow)
+    started = time.monotonic()
+    news.search_with_meta("Noto")
+    assert time.monotonic() - started < news.GDELT_WAIT + 1.5

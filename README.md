@@ -15,6 +15,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | 🔢 **Numbers check** | When outlets cover the same event, their figures are compared: deaths, injured, missing, arrests, evacuations, quake magnitude. Cards flag *Figures vary* or *Figures conflict*, and the panel shows each outlet's number, newest first. **Word choice** shows contested terms each outlet picked ("militants" / "fighters" / "gunmen"). | 0 (rules, deliberately no AI: models invent numbers) |
 | ✨ **Ask today's news** | Search by meaning: "job cuts" finds "redundancies". Questions also get key lines quoted from different outlets. The AI model runs **in your browser**: it's downloaded once (~23 MB) and nothing is sent to an AI service. | 0 (Transformers.js, on-device) |
 | 🔔 **Follow a story** | Follow any story to see new reports and changed figures since you last looked ("Deaths: 11 → 14 · The Indian Express"). No account: the list stays in your browser. | 0 (stateless check against cached feeds) |
+| 📲 **Install it** | Add NewsFlash to your home screen (web app manifest + offline service worker). Shared links show a preview card on WhatsApp and X. | 0 |
 | 📴 **Offline reading list** | 🔖 Save stories with their full text and 360° analysis to your browser. The Saved tab opens without a connection (service worker), and Commute Mode can read whole saved articles aloud. | 0 AI calls (one CDN-cached text fetch per story) |
 | 💬 **Ask the Article** | Chat about a story ("Explain like I'm 12"). Answers are based on the full article text. | 1 AI call per question |
 

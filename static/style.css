@@ -984,7 +984,16 @@ body:has(.commute-player.visible) .error-toast { bottom: 9.5rem; }
 .an-summary li + li { margin-top: 0.35rem; }
 .an-summary li::marker { color: var(--primary); font-weight: 700; }
 
-.an-row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.an-row { display: grid; grid-template-columns: auto auto 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
+.an-evidence { font-weight: 600; font-size: 0.85rem; }
+/* Phones: clickbait meter on its own row, tone + evidence side by side, no ragged widths */
+@media (max-width: 576px) {
+  .an-row { grid-template-columns: 1fr 1fr; }
+  .an-row > .an-tile:first-child { grid-column: 1 / -1; }
+  .an-row .bait-meter { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .an-row .bait-meter span { text-align: center; }
+  .an-row .tone-pill { font-size: 0.8rem; padding: 0.3rem 0.7rem; }
+}
 .an-tile { padding: 0.65rem 0.85rem; border-radius: 1rem; background: rgba(99, 102, 241, 0.06); border: 1px solid rgba(99, 102, 241, 0.12); }
 .dark-mode .an-tile { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.06); }
 .an-tile-grow { flex: 1; min-width: 140px; display: flex; flex-direction: column; justify-content: center; }
@@ -1223,3 +1232,21 @@ body.is-offline .navbar { box-shadow: inset 0 -3px 0 #f59e0b; }
   .navbar .search-input { width: 100%; min-width: 4.5rem; padding-left: 0.9rem !important; }
   .navbar .btn-premium { padding: 0.5rem 0.7rem; }
 }
+
+/* Phones: navbar slides away while scrolling down (see core.js) and is
+   near-opaque so card buttons don't glow through the glass. */
+nav.navbar { transition: transform 0.25s var(--ease); will-change: transform; }
+nav.navbar.nav-hidden { transform: translateY(-110%); }
+@media (max-width: 767.98px) {
+  nav.navbar.glass { background: rgba(255, 255, 255, 0.94); }
+  .dark-mode nav.navbar.glass { background: rgba(15, 23, 42, 0.94); }
+  .error-toast { font-size: 0.9rem; padding: 0.75rem 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { nav.navbar { transition: none; } }
+
+/* Dark mode: the search placeholder was dark-on-dark */
+.dark-mode .search-input::placeholder, .dark-mode .form-control::placeholder { color: rgba(226, 232, 240, 0.55); }
+/* Dialogs: frosted glass at 72% let the page's buttons show through behind the
+   text (a purple "Read" glowing next to "Read at source"). Near-opaque reads cleanly. */
+.modal-content.glass { background: rgba(248, 250, 252, 0.97); }
+.dark-mode .modal-content.glass { background: rgba(30, 41, 59, 0.97); }

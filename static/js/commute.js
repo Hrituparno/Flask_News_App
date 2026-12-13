@@ -84,7 +84,7 @@
   }
 
   function start(articles, label) {
-    if (!synth) { toast('Your browser has no speech engine. Try Chrome, Edge or Safari.'); return; }
+    if (!synth) { toast('Audio isn’t available in this browser. Try Chrome, Edge or Safari.', false); return; }
     if (!articles.length) {
       toast(label === 'saved' ? 'No saved stories yet. Bookmark a few with 🔖 first.' : 'No stories on screen to play.');
       return;
@@ -126,7 +126,9 @@
         // The engine itself is broken: stop rather than racing through the playlist.
         pause();
         $('commutePlayer').classList.add('expanded');
-        toast('Your device’s speech engine isn’t responding. The transcript is shown instead.');
+        // Common in in-app browsers and phones without a text-to-speech voice:
+        // an information notice, not an error, and the transcript stays usable.
+        toast('Audio isn’t available in this browser, so here’s the text instead. Try opening the site in Chrome.', false);
         return;
       }
       next();

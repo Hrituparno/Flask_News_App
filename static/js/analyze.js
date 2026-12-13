@@ -42,11 +42,16 @@
           <div class="an-tile-label">Tone</div>
           <span class="tone-pill ${tone.cls}">${tone.icon} ${esc(d.tone)}</span>
         </div>
-        <div class="an-tile an-tile-grow">
+        ${d.mode === 'ai' ? `<div class="an-tile an-tile-grow">
           <div class="an-tile-label">Confidence</div>
           <div class="p360-meter"><span style="width:${Math.max(4, d.confidence || 0)}%"></span></div>
           <small class="opacity-50">${d.confidence || 0}%</small>
-        </div>
+        </div>` : `<div class="an-tile an-tile-grow">
+          <div class="an-tile-label">Read from</div>
+          <span class="an-evidence">${d.full_text
+            ? `📄 Full article${d.words_read ? ` · ${Number(d.words_read).toLocaleString()} words` : ''}`
+            : '📰 Headline & summary only'}</span>
+        </div>`}
       </div>
 
       ${d.clickbait_reason ? `<p class="an-reason">${esc(d.clickbait_reason)}</p>` : ''}

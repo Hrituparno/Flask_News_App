@@ -15,23 +15,18 @@ try:
 except ImportError:  # python-dotenv is a local-dev convenience only
     pass
 
-try:
-    from newsapi import NewsApiClient
-except ImportError:  # pragma: no cover
-    NewsApiClient = None
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("newsflash")
 
 app = Flask(__name__)
 
-NEWSAPI_KEY = os.environ.get("NEWSAPI_KEY")
-newsapi = NewsApiClient(api_key=NEWSAPI_KEY) if (NEWSAPI_KEY and NewsApiClient) else None
 PAGE_SIZE = 20
 
 # Browsers re-check after 2 min; Vercel's CDN serves one shared copy for 15 min
 # and keeps serving it for up to an hour while it refreshes in the background.
 FEED_CACHE = "public, max-age=120, s-maxage=900, stale-while-revalidate=3600"
+SEARCH_PARTIAL_CACHE = "public, max-age=30, s-maxage=60"
 
 # ---------------------------------------------------------------------------
 # Per-IP rate limit on the AI endpoints (protects the free quota).
@@ -91,7 +86,9 @@ def _too_many():
 
 
 # ---------------------------------------------------------------------------
-# News sourcing: RSS first, NewsAPI as an optional backup, demo as last resort
+# News sourcing: publisher RSS (keyless, real-time) for sections; RSS + GDELT
+# for search. If every feed is down, the last cached copy is served, and the
+# built-in demo stories are the final fallback.
 # ---------------------------------------------------------------------------
 def _with_mood(articles):
     for a in articles:
@@ -99,41 +96,15 @@ def _with_mood(articles):
     return articles
 
 
-def _newsapi_section(section):
-    if not newsapi:
-        return []
-    cat = {"top": "general", "culture": "entertainment"}.get(section, section)
-    if cat not in ("general", "business", "technology", "science", "health", "entertainment", "sports"):
-        return []
-    try:
-        res = newsapi.get_top_headlines(category=cat, language="en", page_size=60)
-        return [a for a in res.get("articles", []) if a.get("title") and a["title"] != "[Removed]"]
-    except Exception as exc:
-        log.info("NewsAPI unavailable: %s", exc)
-        return []
-
-
 def load_section(section):
     data = news.get_section(section)
     if data["articles"]:
         return data["articles"], data["label"], False
-    backup = _with_mood(_newsapi_section(data["section"]))
-    news.remember_urls(backup)
-    if backup:
-        return backup, data["label"], False
     return _with_mood([dict(a) for a in DEMO_ARTICLES]), "Top Stories (Demo Mode)", True
 
 
 def load_search(keyword):
-    results = news.search(keyword)
-    if not results and newsapi:
-        try:
-            res = newsapi.get_everything(q=keyword, language="en", page_size=40)
-            results = _with_mood([a for a in res.get("articles", []) if a.get("title")])
-            news.remember_urls(results)
-        except Exception as exc:
-            log.info("NewsAPI search unavailable: %s", exc)
-    return results
+    return news.search_with_meta(keyword)
 
 
 def _page(articles, page):
@@ -194,16 +165,26 @@ def api_search():
 def search_view(keyword, page, is_ajax):
     if not keyword:
         return _bad("Missing search term")
-    results = load_search(keyword)
+    results, world = load_search(keyword)
     items, has_more = _page(results, page)
+    outlets = {a["source"]["name"] for a in results} | {
+        c["source"]["name"] for a in results for c in a.get("coverage") or []}
+    from_world = sum(1 for a in results if a.get("via") == "gdelt") + sum(
+        1 for a in results for c in a.get("coverage") or [] if c.get("via") == "gdelt")
+    note = (f"{len(results)} stories from {len(outlets)} outlets"
+            + (f" · {from_world} found worldwide via GDELT" if from_world else "")
+            + (" · worldwide results still loading, search again in a moment" if world == "pending" else "")
+            ) if results else ("Worldwide results still loading, search again in a moment" if world == "pending" else "")
     payload = {"articles": items, "heading": f"Results for “{keyword}”", "has_more": has_more,
-               "mood": summarize_mood(results), "section": None, "demo": False}
+               "mood": summarize_mood(results), "section": None, "demo": False, "note": note, "world": world}
     if is_ajax:
         resp = jsonify(payload)
     else:
         resp = app.make_response(render_template('home.html', title=payload["heading"], heading=payload["heading"],
                                                  initial=payload, **_nav_context(None)))
-    resp.headers["Cache-Control"] = FEED_CACHE
+    # Partial results (GDELT still running) get a short CDN life so the
+    # enriched answer replaces them within a minute instead of 15.
+    resp.headers["Cache-Control"] = SEARCH_PARTIAL_CACHE if world == "pending" else FEED_CACHE
     return resp
 
 
@@ -318,7 +299,7 @@ def service_worker():
 @app.route('/api/status')
 def status():
     return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
-            "newsapi": newsapi is not None, "sections": list(news.SECTIONS)}
+            "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health}
 
 
 if __name__ == '__main__':

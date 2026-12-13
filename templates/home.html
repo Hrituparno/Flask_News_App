@@ -25,7 +25,10 @@
 
 <div id="main-content">
   <div class="feed-toolbar mb-4">
-    <h1 id="feed-heading" class="display-6 fw-bold mb-0 fade-in-up">{{ heading }}</h1>
+    <div>
+      <h1 id="feed-heading" class="display-6 fw-bold mb-0 fade-in-up">{{ heading }}</h1>
+      <p id="feedNote" class="feed-note mb-0" {% if not initial.note %}hidden{% endif %}>{{ initial.note or '' }}</p>
+    </div>
 
     <div class="feed-controls">
       <div id="moodGauge" class="mood-gauge" hidden>

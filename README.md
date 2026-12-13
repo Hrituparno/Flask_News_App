@@ -4,13 +4,16 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 
 | Feature | What it does | Cost per use |
 |---|---|---|
-| 🌍 **Global feed** | Headlines from BBC, Al Jazeera, DW, NPR and The Guardian, by topic and region (Asia, Europe, Americas, Africa, Middle East) | 0 API calls (public RSS) |
+| 🌍 **Global feed** | Headlines from BBC, Al Jazeera, DW, NPR and The Guardian, by topic and region, plus an **India** section (The Hindu, The Indian Express, Hindustan Times, Times of India, BBC India) | 0 (public RSS, no key) |
+| 🔎 **Search the world** | Searches the feeds and, in parallel, thousands of outlets worldwide via the **GDELT** DOC API, then merges and groups the results by event | 0 (GDELT is free and keyless) |
 | 🔍 **360° Bias & Context** | Analyze any story: a 3-point summary, a **clickbait rating** (Low / Medium / High), its tone, **the other side** and **missing context** | **1** AI call, then 0 for 24 h (cached) |
 | 🌱 **Constructive filter + Global Mood** | One switch hides doomscroll stories and lifts breakthroughs, science and solutions. A gauge shows the feed's mood. | 0 (keyword scoring) |
 | 🎧 **Commute audio** | A hands-free playlist read by your device's own voice, using AI summaries where they exist | 0 (Web Speech API) |
 | 🗞️ **Compare Coverage** | Stories several outlets are covering are grouped into one card with a *Covered by N sources* pill. Open it to see each outlet's headline side by side, with the words only that outlet chose highlighted. | 0 (keyword + name overlap) |
 | 📴 **Offline reading list** | 🔖 Save stories with their full text and 360° analysis to your browser. The Saved tab opens without a connection (service worker), and Commute Mode can read whole saved articles aloud. | 0 AI calls (one CDN-cached text fetch per story) |
 | 💬 **Ask the Article** | Chat about a story ("Explain like I'm 12"). Answers are based on the full article text. | 1 AI call per question |
+
+> **Engineering deep-dive:** see [ARCHITECTURE.md](ARCHITECTURE.md) for the design decisions, trade-offs and numbers.
 
 ## Free keys
 
@@ -19,7 +22,6 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | — | **News needs no key** | Publisher RSS feeds |
 | `GROQ_API_KEY` | Recommended (main AI: `openai/gpt-oss-120b`, falling back to `openai/gpt-oss-20b`) | [console.groq.com/keys](https://console.groq.com/keys), free, no card |
 | `GEMINI_API_KEY` | Optional backup AI | [aistudio.google.com/apikey](https://aistudio.google.com/apikey), free, no card |
-| `NEWSAPI_KEY` | Optional, local development only | [newsapi.org](https://newsapi.org/register) |
 
 **No AI key? It still works fully.** Without a key, Analyze and Ask run on `services/smart.py`, which reads the article's full text and uses no AI. Nothing is generated, so nothing can be invented:
 

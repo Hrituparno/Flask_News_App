@@ -1,0 +1,137 @@
+# NewsFlash X: architecture and design decisions
+
+A news reader that helps people judge news, not just read it. It costs **$0 to run**, needs **no API keys**, and every request finishes inside **8 seconds** on Vercel's free tier.
+
+## 1. The problem and the constraints
+
+Most news apps are thin wrappers around a paid news API. NewsFlash X set itself three hard constraints, and most of the interesting engineering comes from respecting them:
+
+| Constraint | Why it matters | Consequence |
+|---|---|---|
+| **$0 forever, no credit card** | Student project, public demo | No paid news API, no paid database, no paid AI |
+| **Works with zero API keys** | Anyone can clone and run it; nothing breaks when a key is missing or a quota runs out | Every feature has a keyless path |
+| **8 s per request on serverless** | Vercel Hobby functions, cold starts, no background workers | Strict per-call timeouts, parallel I/O and layered caching |
+
+## 2. System overview
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[Glassmorphic UI<br/>core · analyze · coverage · ask · commute · saved]
+    LS[(LocalStorage<br/>24 h AI cache · saved stories)]
+    SW[Service worker<br/>offline shell]
+  end
+  subgraph Vercel[Vercel: Flask serverless function]
+    API[app.py routes<br/>rate limits · cache headers]
+    NEWS[news.py<br/>RSS engine]
+    CL[cluster.py<br/>Compare Coverage]
+    MOOD[mood.py]
+    SMART[smart.py<br/>no-AI analysis]
+    LLM[llm.py<br/>Groq → Gemini, optional]
+    EX[extract.py · og.py<br/>full text · lead image]
+    GD[gdelt.py<br/>world search]
+  end
+  CDN[(Vercel CDN<br/>s-maxage)]
+  UI <--> CDN <--> API
+  API --> NEWS --> CL & MOOD
+  API --> SMART & LLM & EX & GD
+  NEWS -->|parallel, 3 s each| RSS[(BBC · Al Jazeera · DW · NPR · Guardian<br/>The Hindu · Indian Express · HT · TOI)]
+  GD --> GDELT[(GDELT DOC 2.0)]
+  EX --> PUB[(Publisher pages)]
+  UI --- LS
+  SW --- UI
+```
+
+## 3. Key decisions and their trade-offs
+
+### 3.1 News sourcing: RSS instead of a news API
+- **Decision:** read publishers' own RSS/RDF feeds in parallel. NewsAPI was removed entirely.
+- **Why:** NewsAPI's free plan is development-only, forbids production use, and delays articles by 24 hours. Publisher feeds are free, real-time and meant to be consumed this way.
+- **Trade-off:** I choose the outlets, and each feed has quirks. DW uses RDF with `<dc:date>`. NPR hides its photo, followed by a tracking pixel, inside `<content:encoded>` with single quotes. Guardian summaries run paragraphs together. Al Jazeera's feed has no images. Each quirk has a targeted fix and a test.
+- **Search:** feeds only cover a few outlets, so search also queries **GDELT** (free, keyless, 65+ languages, updated every 15 minutes) in parallel, then merges the results.
+
+### 3.2 Staying inside 8 seconds
+- Every outbound call has its own timeout. Feeds get 3 s each and 6 s together; a slow publisher is skipped, never awaited.
+- A `Deadline` object is passed down the call chain, so later steps (AI call, provider fallback) only use the time that's actually left.
+- Search runs the feed scan and the GDELT call **concurrently** on a thread pool, with a 7 s overall budget.
+- **Failure handling, learned in production:** from Vercel's AWS region, GDELT often never finishes the TLS handshake. Status tracing showed timeouts at 3 s and then at 8 s. The design absorbs this:
+  1. GDELT runs on a worker, and the response waits only within its own budget.
+  2. A late answer is cached, so the next search gets it.
+  3. Partial responses get a 60 s CDN life instead of 15 min.
+  4. After a network failure, a **circuit breaker** skips GDELT for 10 minutes, so users get feed results instantly instead of waiting on a dead dependency.
+  5. `/api/status` shows the last GDELT error, latency and success time.
+  
+  On a host with reliable GDELT access (or locally), world results merge in.
+- A feed that finishes after its request's deadline still warms the cache for the next visitor.
+
+### 3.3 Three cache layers
+| Layer | What | TTL | Why |
+|---|---|---|---|
+| Vercel CDN (`s-maxage`, `stale-while-revalidate`) | Section pages, search, article text, lead images | 15 min to 24 h | Serverless instances don't share memory; the CDN is the only cache shared by every visitor, and it's free |
+| In-process memory | Per-feed results, AI/analysis results, GDELT queries | 15 min | Saves work on a warm instance |
+| Browser LocalStorage | Analyses, chats (24 h, swept on each visit); saved stories (permanent) | 24 h / forever | Repeat opens cost zero requests |
+
+### 3.4 Compare Coverage: clustering without AI
+- **Goal:** group BBC, NPR and DW's versions of the same event into one card.
+- **Method:** each story gets a *signature* when its feed is parsed: informative headline words (stopwords removed, light stemming) plus named entities. Two stories from different outlets match when they share enough of both, within 48 hours.
+- **Star clustering:** a new story is compared only with each cluster's *seed*, never with every member. This prevents chaining, where A≈B and B≈C would wrongly pull C into A's cluster.
+- **Names alone over-merge, so names are weighted by rarity.** On the live India feed, "Rahul Gandhi arrives in Jaipur…" merged with "Sitharaman hits back at Rahul Gandhi over Tata Sons", a different event that only shared famous names. The fix has three parts:
+  - Two headlines must share an *event* word (ceasefire, tiger, budget) or a specific figure (7.1, 18e), not just names.
+  - Names are weighted by how rare they are in today's stories, like IDF in search ranking. A name in 3 or fewer stories ("Vandalur") plus one event word is enough; a ubiquitous name ("Trump") is not.
+  - A names-only match needs 4 or more shared names (RSF, El Fasher, Darfur…). A small synonym map bridges headline wording (quake/earthquake, truce/ceasefire).
+- **Tuned on hard pairs from real headlines:** 18 test pairs, including look-alikes that must *not* merge (EU fines Google vs Meta; UK vs US inflation; the Rahul Gandhi stories). Hyphenated names like "Israel-Hamas" are split so they match "Israel" and "Hamas".
+- **Cost:** about 30 ms cold and 11 ms warm for 150 stories plus a 600-story cached pool. Signatures are computed once per feed fetch, not per request.
+- **Payoff:** the panel highlights words used by only one outlet, which makes framing differences visible. For example, on Putin's year-end press conference, NPR said he "boasts" about a "nuclear arsenal", BBC led with "conquest" being "inevitable", and DW wrote "responds to questions".
+
+### 3.5 Analysis that works with or without AI
+- **No key (the default):** `smart.py` reads the full article and is purely *extractive and counted*, so it cannot invent facts:
+  - the 3 most central sentences, quoted exactly and kept in article order
+  - a clickbait check: bait patterns, plus *does the body back up the headline?* (the share of headline key words found in the text)
+  - tone from attribution, quote, opinion-marker and loaded-word rates, plus opinion-page URLs
+  - who is quoted (titles stripped, "Putin" and "Vladimir Putin" merged)
+  - key figures, and concrete gaps such as unnamed sources, figures without a baseline or open allegations
+  - **"The other side"** comes from Compare Coverage: how the *other outlets* framed the same event
+- **Ask the Article** answers from the article's own passages using BM25 retrieval. It requires the question's *distinctive* words to be covered, so it says "the article doesn't mention that" instead of returning a loosely related passage.
+- **With a key:** one LLM call returns every field as JSON (Groq `openai/gpt-oss-120b`, then Gemini). The JSON parser tolerates fences, prose and stray template tokens, and a retired model falls through to the next one. If the AI fails, `smart.py` is the fallback, labelled as such.
+- **Why this matters:** AI quotas, model retirements and missing keys are a *when*, not an *if*. Groq retired the model this project first used. Here, the product degrades gracefully instead of breaking.
+
+### 3.6 Offline reading list
+- Saving a story stores the article, its analysis and its full text in LocalStorage. A small service worker caches the app shell, so **the Saved tab opens with no network**.
+- The full-text endpoint is GET and CDN-cached, so one extraction serves every reader. It's limited to known publishers, so it can't be used as an open proxy.
+
+### 3.7 Security and abuse controls
+- **SSRF protection:** every URL the server fetches is resolved and must be a public address, checked again on every redirect hop.
+- **Allowlists** on the full-text and image endpoints.
+- **Per-IP rate limits** in separate buckets, so image lookups can't consume the AI budget.
+- Model output and feed text are rendered with `textContent` or escaped, never as raw HTML.
+- No secrets in the repo; keys live only in Vercel environment variables.
+
+### 3.8 Performance (aiming for 60fps)
+- Blur is used only on fixed surfaces; cards are solid.
+- Transitions animate `transform` and `opacity` only.
+- `content-visibility: auto` skips off-screen cards, and skeleton shimmers move with `transform`.
+- Images are lazy and async, with per-outlet gradient placeholders. Image-less cards fetch an `og:image` only when they scroll into view, 3 at a time.
+
+## 4. Testing
+
+- **177 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed.
+- They cover feed edge cases (RDF dates, tracking pixels, run-on summaries), the clustering pairs, the budget and timeout behaviour, provider fallback and retired models, SSRF and allowlists, cache headers, and the no-AI engine.
+- **Live verification on Vercel previews** caught things unit tests couldn't. DW's alternative feed had no images either, so that change was reverted. NPR's real feed gave its photos through `content:encoded`.
+
+## 5. What I'd do next at scale
+
+- Move the per-instance caches and rate limits to a shared store (for example a free-tier Redis) once traffic outgrows a few instances.
+- Schedule feed refreshes with a cron job instead of refreshing on request.
+- Learn the clustering thresholds from labelled pairs instead of hand-tuning them.
+- Add a sentence-embedding model for clustering and Ask once a free GPU-less option is fast enough on serverless.
+
+## 6. Numbers at a glance
+
+| | |
+|---|---|
+| Running cost | **$0**, no API keys required |
+| Request budget | **8 s** (feeds 3 s each / 6 s total; search 7 s) |
+| Sources | 9 publishers (5 global, 4 Indian) across 13 sections + GDELT worldwide search |
+| Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
+| AI calls per analysis | **1** with a key, **0** without; cached 24 h |
+| Tests | **174**, no network |

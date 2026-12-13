@@ -1118,3 +1118,5 @@ body.is-offline .navbar { box-shadow: inset 0 -3px 0 #f59e0b; }
   color: var(--primary);
 }
 .dark-mode .voice-chip { background: rgba(129, 140, 248, 0.15); color: #c7d2fe; }
+
+.feed-note { font-size: 0.85rem; opacity: 0.6; margin-top: 0.25rem; }

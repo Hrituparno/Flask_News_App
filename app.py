@@ -171,7 +171,9 @@ def search_view(keyword, page, is_ajax):
         c["source"]["name"] for a in results for c in a.get("coverage") or []}
     from_world = sum(1 for a in results if a.get("via") == "gdelt") + sum(
         1 for a in results for c in a.get("coverage") or [] if c.get("via") == "gdelt")
-    note = (f"{len(results)} stories from {len(outlets)} outlets"
+    stories = f"{len(results)} {'story' if len(results) == 1 else 'stories'}"
+    sources = f"{len(outlets)} {'outlet' if len(outlets) == 1 else 'outlets'}"
+    note = (f"{stories} from {sources}"
             + (f" · {from_world} found worldwide via GDELT" if from_world else "")
             ) if results else ""
     payload = {"articles": items, "heading": f"Results for “{keyword}”", "has_more": has_more,

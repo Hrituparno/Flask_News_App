@@ -103,3 +103,8 @@ def test_main_exit_codes(monkeypatch):
     assert smoke_check.main(["smoke_check.py"]) == 2
     monkeypatch.setattr(smoke_check, "fetch", lambda base, path, timeout=None: (0, 1.0, "down"))
     assert smoke_check.main(["smoke_check.py", "https://example.test"]) == 1
+
+
+def test_search_note_grammar(site):
+    data = site.get("/api/search?q=Ishikawa").get_json()
+    assert data["note"].startswith("1 story from ")

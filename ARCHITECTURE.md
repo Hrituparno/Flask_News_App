@@ -114,7 +114,7 @@ flowchart LR
 
 ## 4. Testing
 
-- **187 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint and the suite on every push and PR.
+- **188 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint and the suite on every push and PR.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
   - that every section is live, not the demo fallback;
   - that responses stay within the 8 s budget;

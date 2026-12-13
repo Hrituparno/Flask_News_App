@@ -35,7 +35,7 @@ flowchart LR
   UI <--> CDN <--> API
   API --> NEWS --> CL & MOOD
   API --> SMART & LLM & EX & GD
-  NEWS -->|parallel, 3 s each| RSS[(BBC · Al Jazeera · DW · NPR · Guardian<br/>The Hindu · Indian Express · HT · TOI)]
+  NEWS -->|parallel, 3 s each| RSS[(BBC · Al Jazeera · DW · NPR · Guardian<br/>The Hindu · Indian Express · HT · TOI<br/>Mint · Economic Times · BusinessLine)]
   GD --> GDELT[(GDELT DOC 2.0)]
   EX --> PUB[(Publisher pages)]
   UI --- LS
@@ -114,7 +114,8 @@ flowchart LR
 
 ## 4. Testing
 
-- **188 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint and the suite on every push and PR.
+- **193 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint and the suite on every push and PR.
+- **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
   - that every section is live, not the demo fallback;
   - that responses stay within the 8 s budget;
@@ -137,7 +138,7 @@ flowchart LR
 |---|---|
 | Running cost | **$0**, no API keys required |
 | Request budget | **8 s** (feeds 3 s each / 6 s total; search 7 s) |
-| Sources | 9 publishers (5 global, 4 Indian) across 13 sections + GDELT worldwide search |
+| Sources | 12 publishers (5 global, 7 Indian), 42 feeds across 13 sections + GDELT worldwide search |
 | Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
 | AI calls per analysis | **1** with a key, **0** without; cached 24 h |
 | Tests | **174**, no network |

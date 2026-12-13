@@ -108,3 +108,40 @@ def test_main_exit_codes(monkeypatch):
 def test_search_note_grammar(site):
     data = site.get("/api/search?q=Ishikawa").get_json()
     assert data["note"].startswith("1 story from ")
+
+
+def test_status_reports_failing_feeds(monkeypatch):
+    news._cache.clear()
+    news.feed_health.clear()
+
+    def flaky(url, source):
+        if source == "BusinessLine":
+            raise OSError("403 Forbidden")
+        items = news.parse_feed(_feed(source), source)
+        with news._lock:
+            news._cache[url] = (time.time(), items)
+        return items
+    monkeypatch.setattr(news, "_fetch", flaky)
+    app_module.app.config["TESTING"] = True
+    data = app_module.app.test_client().get("/api/status?check=1").get_json()
+    feeds = data["feeds"]
+    assert feeds["checked"] == len({u for _, fl in news.SECTIONS.values() for _, u in fl})
+    assert [f["source"] for f in feeds["failing"]] == ["BusinessLine"]
+    assert "403" in feeds["failing"][0]["error"]
+
+
+def test_smoke_check_lists_dead_feeds_without_failing(site, monkeypatch):
+    real_fetch = smoke_check.fetch
+
+    def with_dead_feed(base, path, timeout=None):
+        status, secs, body = real_fetch(base, path)
+        if path.startswith("/api/status"):
+            data = json.loads(body)
+            data["feeds"]["failing"] = [{"source": "Business Standard", "url": "https://bs/x.rss", "error": "403"}]
+            data["feeds"]["ok"] -= 1
+            body = json.dumps(data)
+        return status, secs, body
+    monkeypatch.setattr(smoke_check, "fetch", with_dead_feed)
+    report = smoke_check.run("https://example.test")
+    assert "feeds healthy" not in report.failures
+    assert any("feed down: Business Standard" in line for line in report.lines)

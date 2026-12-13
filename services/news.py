@@ -56,6 +56,10 @@ SECTIONS = {
         ("BBC News", f"{BBC}/business/rss.xml"),
         ("DW", "https://rss.dw.com/rdf/rss-en-bus"),
         ("The Guardian", f"{GUARDIAN}/business/rss"),
+        # Indian economy and banking (RBI, markets, budget)
+        ("Mint", "https://www.livemint.com/rss/economy"),
+        ("The Economic Times", "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms"),
+        ("BusinessLine", "https://www.thehindubusinessline.com/economy/feeder/default.rss"),
     ]),
     "technology": ("Technology", [
         ("BBC News", f"{BBC}/technology/rss.xml"),
@@ -243,6 +247,22 @@ def _published(entry, feed_ts=0):
     return None, 0
 
 
+def _description(entry):
+    """The item's summary, from the first field that has real text.
+
+    Some Indian publishers leave <description> empty or put only a photo in
+    it, with the text in <content:encoded> or <media:description>.
+    """
+    candidates = [entry.get("summary"), entry.get("description")]
+    candidates += [c.get("value") for c in entry.get("content") or [] if isinstance(c, dict)]
+    candidates.append(entry.get("media_description"))
+    for raw in candidates:
+        text = _clean(raw)
+        if len(text) >= 20:
+            return text
+    return _clean(next((c for c in candidates if c), ""))
+
+
 def parse_feed(raw, source):
     parsed = feedparser.parse(raw)
     channel = parsed.get("feed", {})
@@ -255,7 +275,7 @@ def parse_feed(raw, source):
         if not title or not link.startswith(("https://", "http://")):
             continue
         published, ts = _published(e, feed_ts)
-        desc = _clean(e.get("summary") or e.get("description"))
+        desc = _description(e)
         out.append({
             "source": {"name": source},
             "title": title,
@@ -290,6 +310,36 @@ def _fetch(url, source):
     return items
 
 
+feed_health = {}   # url -> {"source", "ok", "items", "ms", "error", "at"}: last fetch per feed
+
+
+def _fetch_tracked(url, source):
+    """Fetch one feed and record how it went, so /api/status can name dead feeds."""
+    started = time.monotonic()
+    try:
+        items = _fetch(url, source)
+    except Exception as exc:
+        feed_health[url] = {"source": source, "ok": False, "items": 0, "error": f"{type(exc).__name__}: {exc}"[:160],
+                            "ms": int((time.monotonic() - started) * 1000), "at": int(time.time())}
+        raise
+    feed_health[url] = {"source": source, "ok": bool(items), "items": len(items),
+                        "error": None if items else "no items parsed",
+                        "ms": int((time.monotonic() - started) * 1000), "at": int(time.time())}
+    return items
+
+
+def fetch_all_feeds():
+    feeds = {url: (src, url) for _, fl in SECTIONS.values() for src, url in fl}
+    return fetch_many(list(feeds.values()))
+
+
+def feeds_report():
+    """Summary of the feeds this instance has fetched: counts plus the failing ones."""
+    failing = [{"source": h["source"], "url": url, "error": h["error"]}
+               for url, h in sorted(feed_health.items()) if not h["ok"]]
+    return {"checked": len(feed_health), "ok": len(feed_health) - len(failing), "failing": failing}
+
+
 def _fresh(url):
     hit = _cache.get(url)
     return hit and time.time() - hit[0] < FEED_TTL
@@ -300,7 +350,7 @@ def fetch_many(feeds, budget=FETCH_BUDGET):
     todo = {}
     for source, url in feeds:
         if not _fresh(url) and url not in todo:
-            todo[url] = _pool.submit(_fetch, url, source)
+            todo[url] = _pool.submit(_fetch_tracked, url, source)
     if todo:
         done, _ = wait(todo.values(), timeout=budget)
         for url, fut in todo.items():
@@ -343,7 +393,8 @@ def _cached_pool():
 # Publishers whose article pages /api/article may fetch. Keeps the reader
 # endpoint from becoming an open proxy for arbitrary URLs.
 PUBLISHER_DOMAINS = ("bbc.co.uk", "bbc.com", "aljazeera.com", "dw.com", "npr.org", "theguardian.com",
-                     "thehindu.com", "indianexpress.com", "hindustantimes.com", "indiatimes.com")
+                     "thehindu.com", "indianexpress.com", "hindustantimes.com", "indiatimes.com",
+                     "livemint.com", "thehindubusinessline.com")
 
 
 def remember_urls(articles):

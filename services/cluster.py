@@ -163,9 +163,12 @@ def _summary(a):
 
 
 def _pick_primary(members):
-    # Lead with a feed story (it has the summary Analyze and Commute rely on),
-    # then one with a photo and the fullest summary, then the newest.
-    return max(members, key=lambda a: (a.get("via") != "gdelt", bool(a.get("urlToImage")),
+    # Lead with a feed story that has a summary (Analyze and Commute rely on
+    # it; some publishers' feeds carry none), then one with a photo (a missing
+    # photo can be borrowed from another member), then the fullest summary,
+    # then the newest.
+    return max(members, key=lambda a: (a.get("via") != "gdelt", bool(a.get("description")),
+                                       bool(a.get("urlToImage")),
                                        len(a.get("description") or ""), a.get("_ts", 0)))
 
 

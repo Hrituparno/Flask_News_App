@@ -6,7 +6,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 
 | Feature | What it does | Cost per use |
 |---|---|---|
-| 🌍 **Global feed** | Headlines from BBC, Al Jazeera, DW, NPR and The Guardian, by topic and region, plus an **India** section (The Hindu, The Indian Express, Hindustan Times, Times of India, BBC India) | 0 (public RSS, no key) |
+| 🌍 **Global feed** | Headlines from BBC, Al Jazeera, DW, NPR and The Guardian, by topic and region, plus an **India** section (The Hindu, The Indian Express, Hindustan Times, Times of India, BBC India) and Indian economy and banking news in **Business** (Mint, The Economic Times, BusinessLine) | 0 (public RSS, no key) |
 | 🔎 **Search the world** | Searches the feeds and, in parallel, thousands of outlets worldwide via the **GDELT** DOC API, then merges and groups the results by event | 0 (GDELT is free and keyless) |
 | 🔍 **360° Bias & Context** | Analyze any story: a 3-point summary, a **clickbait rating** (Low / Medium / High), its tone, **the other side** and **missing context** | **1** AI call, then 0 for 24 h (cached) |
 | 🌱 **Constructive filter + Global Mood** | One switch hides doomscroll stories and lifts breakthroughs, science and solutions. A gauge shows the feed's mood. | 0 (keyword scoring) |
@@ -60,6 +60,8 @@ python app.py             # http://127.0.0.1:5000
 ```
 
 Run the tests with `pip install pytest && pytest`. The feeds and the AI are mocked, so no network is needed.
+
+`/api/status?check=1` fetches every feed and lists any that are failing, with the reason.
 
 Check a deployed site against today's real news with `python scripts/smoke_check.py https://flask-news-app.vercel.app`. It needs no install.
 

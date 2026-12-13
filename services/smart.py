@@ -332,6 +332,7 @@ def analyze(article, text, full_text, coverage=()):
         "voices": speakers,
         "numbers": numbers,
         "confidence": confidence,
+        "words_read": words if full_text else 0,
     }
 
 

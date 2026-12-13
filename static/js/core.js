@@ -635,6 +635,32 @@
       performSearch(kw);
     });
     document.getElementById('theme-icon')?.addEventListener('click', toggleTheme);
+    // Escape must close the open dialog even when focus fell to <body>: a button
+    // disabled while it works (Analyze, Ask) drops focus, and Bootstrap only
+    // hears Escape from inside the dialog.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || document.activeElement !== document.body) return;
+      const open = [...document.querySelectorAll('.modal.show')].pop();
+      if (open && window.bootstrap) bootstrap.Modal.getInstance(open)?.hide();
+    });
+    // Phones: the two-row navbar would cover ~20% of the screen while reading.
+    // Slide it away when scrolling down; bring it back on any scroll up.
+    const nav = document.querySelector('nav.navbar');
+    let lastY = window.scrollY;
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+      if (ticking || !nav) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY;
+        const phone = window.innerWidth < 768;
+        const typing = nav.contains(document.activeElement);
+        if (!phone || typing || y < 120 || y < lastY - 4) nav.classList.remove('nav-hidden');
+        else if (y > lastY + 4) nav.classList.add('nav-hidden');
+        lastY = y;
+        ticking = false;
+      });
+    }, { passive: true });
     document.querySelectorAll('[data-nav="bookmarks"]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); showBookmarks(); }));
     document.getElementById('load-more-btn')?.addEventListener('click', loadMore);
     document.getElementById('modalBookmarkBtn')?.addEventListener('click', () => state.current && toggleBookmark(state.current));

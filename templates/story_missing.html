@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block title %}Story not found | NewsFlash X{% endblock %}
+
+{% block content %}
+<script id="initial-data" type="application/json">{"view": "story-missing"}</script>
+<section class="story-page story-missing" aria-labelledby="missTitle">
+  <h1 id="missTitle" class="story-title">This story has left today's feeds</h1>
+  <p class="story-dek">NewsFlash shows stories while their publishers' feeds carry them, usually a day or two.
+    {% if words %}Here's what's new on the same topic.{% endif %}</p>
+  <div class="story-actions">
+    {% if words %}<a class="btn btn-premium" href="/?q={{ words|urlencode }}">Search “{{ words }}”</a>{% endif %}
+    <a class="btn btn-glass" href="/">Today's top stories</a>
+  </div>
+</section>
+{% endblock %}

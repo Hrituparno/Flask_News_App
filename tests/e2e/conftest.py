@@ -105,13 +105,15 @@ def _route_cdn(route):
 class Page:
     """A fresh browser context per test: a page plus the errors it logged."""
 
-    def __init__(self, browser, base_url, width=1280, height=850, theme="light", bypass_csp=False):
+    def __init__(self, browser, base_url, width=1280, height=850, theme="light", bypass_csp=False, js=True):
         # Every page also records Content Security Policy violations: none are
         # allowed (the policy is report-only in production until this stays clean).
         # axe needs bypass_csp: it injects an inline script and fetches stylesheets.
         self.ctx = browser.new_context(viewport={"width": width, "height": height}, service_workers="block",
-                                       bypass_csp=bypass_csp, reduced_motion="reduce" if bypass_csp else "no-preference")
-        self.check_csp = not bypass_csp
+                                       bypass_csp=bypass_csp, reduced_motion="reduce" if bypass_csp else "no-preference",
+                                       java_script_enabled=js)
+        self.ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=base_url)
+        self.check_csp = not bypass_csp and js
         self.page = self.ctx.new_page()
         self.errors = []
         self.page.route("**/cdn.jsdelivr.net/**", _route_cdn)

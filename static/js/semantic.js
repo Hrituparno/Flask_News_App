@@ -1,6 +1,6 @@
 /* NewsFlash X — on-device AI: search by meaning and "Ask today's news".
  *
- * A small sentence-embedding model (all-MiniLM-L6-v2, quantised) runs in the
+ * A small sentence-embedding model (all-MiniLM-L6-v2, quantised ONNX) runs in the
  * reader's browser through Transformers.js. Nothing is sent to an AI service
  * and the server cost stays at zero:
  *   1. /api/corpus gives today's stories (grouped by event, CDN-cached)
@@ -20,7 +20,7 @@
   const { esc, timeAgo, toast } = NF;
 
   const LIB_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0';
-  const MODEL = 'Xenova/all-MiniLM-L6-v2';
+  const MODEL = 'onnx-community/all-MiniLM-L6-v2-ONNX';   // the model in Transformers.js 4.x's own examples
   const MODEL_MB = 23;
   const BATCH = 16;
 
@@ -86,8 +86,7 @@
         lib.env.allowLocalModels = false;
         const files = new Map();
         return lib.pipeline('feature-extraction', MODEL, {
-          device: 'wasm',
-          dtype: 'q8',
+          device: 'wasm',          // runs everywhere; in-browser default is the quantised model
           progress_callback: (p) => {
             if (p.status === 'progress' && p.total) {
               files.set(p.file, [p.loaded, p.total]);

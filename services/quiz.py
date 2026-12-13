@@ -66,6 +66,7 @@ ORG_FAMILIES = [
     ["IMF", "WTO", "WHO", "NATO", "OPEC", "ASEAN", "BRICS", "SCO", "SAARC", "IAEA", "UNSC", "UNESCO", "UNICEF"],
     ["UPSC", "SSC", "NTA", "CBSE", "UGC", "AICTE", "NCERT", "IBPS"],
     ["NHAI", "IRCTC", "AAI", "DMRC", "NDMA", "CAG", "NITI"],
+    ["CII", "FICCI", "ASSOCHAM", "GTRI", "NASSCOM", "SIAM", "FIEO", "PHDCCI", "CTI", "ICRIER"],
 ]
 ORG_FAMILY = {a: i for i, fam in enumerate(ORG_FAMILIES) for a in fam}
 
@@ -80,7 +81,8 @@ NOT_PERSON = {"Bank", "Court", "Committee", "Ministry", "Party", "Council", "Com
               "Northern", "Southern", "Eastern", "Western", "North", "South", "East", "West", "Central", "Federal",
               "Exchange", "Market", "Index", "Policy", "Report", "Survey", "Summit", "Forum", "Week", "Year",
               "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
-              "November", "December", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+              "November", "December", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+              "Utd", "United", "City", "FC", "Club", "Rovers", "Wanderers", "Athletic", "Real", "Interview"}
 
 # Named measures: a percentage near one of these becomes a "rate" question.
 MEASURES = [
@@ -265,6 +267,8 @@ def name_questions(story, confirmed_people):
     for name, kind in name_spans(title):
         if kind == "person" and name not in confirmed_people:
             continue
+        if kind == "acronym" and name not in ORG_FAMILY:
+            continue                                   # "HT Interview", "XIV": no fair wrong options
         if len(re.findall(rf"(?<![\w-]){re.escape(name)}(?![\w-])", title)) != 1:
             continue
         i = re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", title).start()
@@ -306,7 +310,7 @@ def name_options(q, by_kind, rng):
         today = sorted(n for n in by_kind.get(kind, ()) if ok(n) and n in family)
         rest = [n for n in family if ok(n) and n not in today]
         return (rng.sample(today, min(3, len(today))) + rng.sample(rest, len(rest)))[:3]
-    pool = sorted(n for n in by_kind.get(kind, ()) if ok(n))
+    pool = sorted(n for n in by_kind.get(kind, ()) if ok(n) and (kind != "acronym" or n in ORG_FAMILY))
     if len(pool) < 3:
         pool += [n for n in FALLBACK.get(kind, []) if n != q["answer"] and n not in q["prompt"] and n not in pool]
     if len(pool) < 3:
@@ -326,6 +330,17 @@ def verify(q):
         return False
     return not any(o != q["answer"] and re.search(rf"(?<![\w.,]){re.escape(o)}(?![\w,])", source)
                    for o in q["options"])
+
+
+MAX_PER_TOPIC = 2
+_CAP_WORD = re.compile(r"[A-Z][A-Za-z]+|[A-Z]{2,}")
+TOPIC_SKIP = GENERIC_NAMES | {"PM", "The", "A", "An", "In", "On", "As", "After", "How", "What", "Why", "Watch",
+                              "Live", "Updates", "New", "Over", "Budget"}
+
+
+def topic_words(title):
+    """Names that identify what a headline is about ("India-Canada" -> Canada), for spreading topics."""
+    return {w for w in _CAP_WORD.findall(title) if w not in TOPIC_SKIP and w not in NOT_PERSON}
 
 
 def _score(story):
@@ -375,11 +390,17 @@ def build(stories, date=None, now=None, count=QUESTIONS):
     # order: every CDN server must build the identical quiz from the same news.
     candidates.sort(key=lambda c: (-_score(c[0]), _seed(date, "order", c[0]["url"])))
     caps = {"rate": 3, "figure": 4, "name": 5}
-    picked, used = [], {}
-    for st, q in candidates[:count * 4]:
-        if used.get(q["kind"], 0) >= caps[q["kind"]]:
+    picked, used, answers, topics = [], {}, set(), {}
+    for st, q in candidates:
+        if used.get(q["kind"], 0) >= caps[q["kind"]] or q["answer"] in answers:
             continue
+        words = topic_words(st["title"])
+        if any(topics.get(w, 0) >= MAX_PER_TOPIC for w in words):
+            continue                                   # a big story (a trade deal) can't fill the quiz
         used[q["kind"]] = used.get(q["kind"], 0) + 1
+        answers.add(q["answer"])
+        for w in words:
+            topics[w] = topics.get(w, 0) + 1
         picked.append((st, q))
         if len(picked) == count:
             break

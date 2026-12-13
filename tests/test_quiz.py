@@ -237,3 +237,40 @@ def test_glossary_meanings_are_one_line_and_hold_no_current_values():
 def test_ambiguous_words_are_not_glossary_triggers():
     names = {n.lower() for t, _, _, a in glossary.GLOSSARY for n in [t, *a]}
     assert not {"yield", "yields", "transmission", "stance"} & names
+
+
+# ------------------------------------------- live pass on the preview (13 Dec 2026, evening)
+CANADA = [
+    S("The Economic Times", "India, Canada target $70 billion trade by 2030, says PM Modi during Toronto address", n=2),
+    S("The Economic Times", "India-Canada trade deal: 70 billion Canadian dollars only our first benchmark, says Piyush Goyal", n=3),
+    S("BusinessLine", "Modi, Carney hail 'historic' free trade pact, set C$70 billion trade goal", n=3),
+    S("The Economic Times", "India-Canada FTA may offer limited export gains; textiles, auto components to benefit: GTRI", n=2),
+    S("Mint", "India-Canada CEPA may lift apparel exports by 25%, open up $13-billion Canadian market", n=3),
+]
+
+
+def test_one_big_story_cannot_fill_the_quiz():
+    qs = quiz.build(CANADA + DAY, now=NOW)["questions"]
+    canada = [q for q in qs if "Canada" in q["headline"]]
+    assert len(canada) <= quiz.MAX_PER_TOPIC
+
+
+def test_no_answer_twice():
+    answers = [q["answer"] for q in quiz.build(CANADA + DAY, now=NOW)["questions"]]
+    assert len(answers) == len(set(answers))
+
+
+def test_topic_words_see_through_hyphens():
+    assert "Canada" in quiz.topic_words("India-Canada trade pact to boost potash imports")
+    assert "India" not in quiz.topic_words("India-Canada trade pact")
+
+
+def test_unknown_acronyms_and_outlet_names_are_not_organisation_answers():
+    ht = S("Hindustan Times", "HT Interview | Nitish Kumar remains the undisputed force: New JD(U) chief Sanjay Jha")
+    assert not [q for q in quiz.name_questions(ht, set()) if q["context"] == "acronym"]
+    gtri = S("The Economic Times", "India-Canada FTA may offer limited export gains: GTRI")
+    assert [q["answer"] for q in quiz.name_questions(gtri, set())] == ["GTRI"]   # an industry think tank we know
+
+
+def test_football_clubs_are_not_people():
+    assert not [n for n, k in quiz.name_spans("Arsenal beat Man Utd as Arteta praises defence") if k == "person"]

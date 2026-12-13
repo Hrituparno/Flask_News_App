@@ -115,7 +115,7 @@ def test_status_reports_failing_feeds(monkeypatch):
     news.feed_health.clear()
 
     def flaky(url, source):
-        if source == "Business Standard":
+        if source == "BusinessLine":
             raise OSError("403 Forbidden")
         items = news.parse_feed(_feed(source), source)
         with news._lock:
@@ -126,7 +126,7 @@ def test_status_reports_failing_feeds(monkeypatch):
     data = app_module.app.test_client().get("/api/status?check=1").get_json()
     feeds = data["feeds"]
     assert feeds["checked"] == len({u for _, fl in news.SECTIONS.values() for _, u in fl})
-    assert [f["source"] for f in feeds["failing"]] == ["Business Standard"]
+    assert [f["source"] for f in feeds["failing"]] == ["BusinessLine"]
     assert "403" in feeds["failing"][0]["error"]
 
 

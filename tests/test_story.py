@@ -83,6 +83,7 @@ def test_story_page_preview_text(feeds):
     s = _story(feeds, "Serbia")
     html = feeds.get(story.path(s)).get_data(as_text=True)
     assert "Covered by 2 outlets: Al Jazeera, BBC News. Their figures don&#39;t match" in html
+    assert html.count('name="description"') == 1          # one description, the story's own
 
 
 def test_blindspot_on_the_page(feeds):

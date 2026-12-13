@@ -66,7 +66,9 @@ STOP_RIGHT = {"and", "while", "with", "as", "but", "after", "before", "including
 NOT_A_COUNT_NEXT = {"years", "year", "am", "pm", "per", "percent", "km", "kilometres", "kilometers",
                     "miles", "metres", "meters", "hours", "minutes", "days", "weeks", "months", "%"}
 
-TOKEN = re.compile(r"\d[\d,]*(?:\.\d+)?|[A-Za-z]+(?:['’][a-z]+)?|[.;:!?(),]")
+# A comma belongs to a number only before 2-3 digits ("1,000", "1,00,000"), never in
+# "kills 11, injures 25" (where swallowing it read 11 as an injury count).
+TOKEN = re.compile(r"\d+(?:,\d{2,3})*(?:\.\d+)?|[A-Za-z]+(?:['’][a-z]+)?|[.;:!?(),]")
 
 
 def _number(tok):

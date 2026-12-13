@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+
+{% block title %}Current Affairs: today's quiz | NewsFlash X{% endblock %}
+{% block og_title %}Current Affairs quiz from today's news | NewsFlash X{% endblock %}
+{% block og_description %}10 questions built from today's headlines, each with its source, plus a glossary of {{ terms }} economy and banking terms. Free, no account.{% endblock %}
+
+{% block content %}
+<script id="initial-data" type="application/json">{"view": "current-affairs"}</script>
+
+<section class="ca-page" aria-labelledby="caTitle">
+  <div class="ca-head">
+    <div>
+      <h1 id="caTitle" class="display-6 fw-bold mb-1">🎯 Current Affairs</h1>
+      <p class="feed-note mb-0">A daily quiz built from today's headlines by rules, not AI: every answer is checked
+        against the report it came from. Same questions for everyone, refreshed with the news.</p>
+    </div>
+    <div class="ca-stats" id="caStats" aria-live="polite"></div>
+  </div>
+
+  <div class="ca-tabs" role="tablist" aria-label="Current Affairs">
+    <button class="ca-tab active" type="button" role="tab" id="tabQuiz" aria-selected="true" aria-controls="panelQuiz">Today's quiz</button>
+    <button class="ca-tab" type="button" role="tab" id="tabGloss" aria-selected="false" aria-controls="panelGloss" tabindex="-1">Glossary <span class="ca-count">{{ terms }}</span></button>
+  </div>
+
+  <div id="panelQuiz" class="ca-panel" role="tabpanel" aria-labelledby="tabQuiz">
+    <div id="quizBox" class="quiz-box glass" aria-live="polite">
+      <div class="skeleton sk-line w-50"></div>
+      <div class="skeleton sk-line w-100 mt-3"></div>
+      <div class="skeleton sk-line w-75"></div>
+      <div class="d-grid gap-2 mt-4">
+        <div class="skeleton sk-option"></div><div class="skeleton sk-option"></div>
+        <div class="skeleton sk-option"></div><div class="skeleton sk-option"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panelGloss" class="ca-panel" role="tabpanel" aria-labelledby="tabGloss" hidden>
+    <input id="glossSearch" class="form-control mb-3" type="search" placeholder="Search {{ terms }} terms: repo rate, NPA, CEPA…"
+      aria-label="Search the glossary" autocomplete="off">
+    <div id="glossList" class="gloss-list"></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/quiz.js') }}" defer></script>
+{% endblock %}

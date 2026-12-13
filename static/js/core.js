@@ -575,6 +575,7 @@
   function initialFeed() {
     let data = {};
     try { data = JSON.parse(document.getElementById('initial-data')?.textContent || '{}'); } catch { /* default */ }
+    if (!document.getElementById('news-grid')) { document.body.classList.add('loaded'); return; }   // Current Affairs page
     // The Saved page, or any page served from the offline shell, shows the reading list.
     if (location.pathname === '/bookmarks' || data.view === 'bookmarks'
         || (!navigator.onLine && !(data.articles || []).length)) showBookmarks({ push: false });
@@ -613,7 +614,8 @@
 
     document.addEventListener('click', (e) => {
       const link = e.target.closest('.category-link[data-category], .navbar-brand');
-      if (link && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+      // Pages without a feed (Current Affairs) follow the link normally.
+      if (link && document.getElementById('news-grid') && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
         e.preventDefault();
         navigateTo(link.dataset.category || 'top');
         return;
@@ -662,7 +664,10 @@
         ticking = false;
       });
     }, { passive: true });
-    document.querySelectorAll('[data-nav="bookmarks"]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); showBookmarks(); }));
+    document.querySelectorAll('[data-nav="bookmarks"]').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (document.getElementById('news-grid')) showBookmarks(); else location.href = '/bookmarks';
+    }));
     document.getElementById('load-more-btn')?.addEventListener('click', loadMore);
     document.getElementById('modalBookmarkBtn')?.addEventListener('click', () => state.current && toggleBookmark(state.current));
     document.addEventListener('nf:analysis', decorateAll);

@@ -23,6 +23,8 @@ const SHELL = [
   `/static/js/semantic-core.js?v=${V}`,
   `/static/js/semantic.js?v=${V}`,
   `/static/js/follow.js?v=${V}`,
+  `/static/js/glossary.js?v=${V}`,
+  `/static/js/quiz.js?v=${V}`,
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js',
 ];

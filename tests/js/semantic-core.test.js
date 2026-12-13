@@ -62,3 +62,12 @@ test('detects questions', () => {
   assert.ok(Core.looksLikeQuestion('why are people protesting'));
   assert.ok(!Core.looksLikeQuestion('job cuts'));
 });
+
+test('the model reads headline + first summary sentence, capped', () => {
+  const long = { title: 'RBI raises repo rate to 6%', description: `The Reserve Bank tightened policy. ${'More detail '.repeat(40)}` };
+  const t = Core.storyText(long);
+  assert.ok(t.startsWith('RBI raises repo rate to 6%. The Reserve Bank tightened policy.'));
+  assert.ok(!t.includes('More detail'));
+  const wordy = { title: 'word '.repeat(50).trim(), description: '' };
+  assert.equal(Core.storyText(wordy).split(' ').length, Core.STORY_WORDS);
+});

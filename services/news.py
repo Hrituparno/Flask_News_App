@@ -474,9 +474,15 @@ def _tokens(text):
     return {_stem(w) for w in re.findall(r"\w+", (text or "").lower())}
 
 
+# Words that make a query a question but say nothing about the topic:
+# "What is happening with interest rates?" should search for "interest rates".
+QUESTION_FILLER = {_stem(w) for w in """happening happen happened happens going tell know explain explained
+whats anything something everything currently today right now""".split()}
+
+
 def query_terms(keyword):
     terms = [_stem(w) for w in re.findall(r"\w+", (keyword or "").lower()) if len(w) > 1]
-    content = [t for t in terms if t not in STOPWORDS]
+    content = [t for t in terms if t not in STOPWORDS and t not in QUESTION_FILLER]
     return list(dict.fromkeys(content or terms))   # keep order, drop repeats
 
 

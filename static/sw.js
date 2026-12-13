@@ -9,7 +9,7 @@
 // Bump on every release that changes app files: activate() then deletes the
 // old cache, so returning readers don't get last release's JS/CSS with this
 // release's HTML (stale-while-revalidate would otherwise serve the old copy once).
-const VERSION = 'nfx-v2';
+const VERSION = 'nfx-v3';
 const SHELL = [
   '/bookmarks',
   '/static/style.css',

@@ -19,8 +19,15 @@
     return s;
   }
 
+  // What the model reads per story: the headline plus the summary's first
+  // sentence, capped at ~32 words. The cost of running the model grows with
+  // text length, and on a phone this is several times faster than the whole
+  // summary while keeping what a story is about.
+  const STORY_WORDS = 32;
   function storyText(s) {
-    return `${s.title || ''}. ${s.description || ''}`.trim();
+    const first = (s.description || '').split(/(?<=[.!?])\s+/)[0] || '';
+    const words = `${s.title || ''}. ${first}`.trim().split(/\s+/);
+    return words.slice(0, STORY_WORDS).join(' ');
   }
 
   function splitSentences(text) {
@@ -72,7 +79,7 @@
     return /\?\s*$/.test(q) || /^(what|who|why|how|when|where|which|is|are|did|does|will|can)\b/i.test(q.trim());
   }
 
-  const api = { dot, storyText, splitSentences, rankStories, candidateSentences, pickSentences,
+  const api = { dot, storyText, STORY_WORDS, splitSentences, rankStories, candidateSentences, pickSentences,
     looksLikeQuestion, STORY_MIN, SENTENCE_MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.NFSemanticCore = api;

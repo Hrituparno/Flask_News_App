@@ -139,10 +139,27 @@
     })),
   });
 
-  async function api(path, body) {
-    const res = await fetch(path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
+  // POST helper. Fails fast when offline and gives up after `timeoutMs`, so a
+  // spinner never waits forever on a request that can't arrive (patchy mobile data).
+  const OFFLINE_MSG = "You're offline. Connect to the internet and try again.";
+  async function api(path, body, { timeoutMs = 15000 } = {}) {
+    if (navigator.onLine === false) throw new Error(OFFLINE_MSG);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetch(path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      if (navigator.onLine === false) throw new Error(OFFLINE_MSG);
+      throw new Error(err.name === 'AbortError'
+        ? 'This is taking too long. The connection may be slow; try again.'
+        : 'Network error. Check your connection and try again.');
+    } finally {
+      clearTimeout(timer);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
@@ -362,6 +379,12 @@
     // The gauge describes the whole section: use the server's totals across every
     // story it fetched (e.g. 60), not just the first page on screen (20).
     // Saved stories have no server summary, so they're counted locally.
+    const note = document.getElementById('filterNote');
+    if (note) {
+      const hidden = state.constructive ? loaded.heavy : 0;
+      note.hidden = !hidden;
+      note.textContent = hidden ? `${hidden} heavy ${hidden === 1 ? 'story' : 'stories'} hidden` : '';
+    }
     const server = state.view !== 'bookmarks' && state.mood?.total ? state.mood : null;
     const counts = server || loaded;
     const total = server ? server.total : state.feed.length;
@@ -377,13 +400,6 @@
     el.querySelector('.mood-detail').textContent =
       `🌱 ${counts.constructive} constructive · ⚖️ ${counts.neutral} neutral · ⛈️ ${counts.heavy} heavy`;
     el.title = `Global Mood ${index}/100 across ${total} stories (keyword scoring, no AI)`;
-
-    const note = document.getElementById('filterNote');
-    if (note) {
-      const hidden = state.constructive ? loaded.heavy : 0;
-      note.hidden = !hidden;
-      note.textContent = hidden ? `${hidden} heavy ${hidden === 1 ? 'story' : 'stories'} hidden` : '';
-    }
   }
 
   function renderFeed(headingText) {
@@ -612,7 +628,11 @@
     document.getElementById('search-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const kw = e.currentTarget.querySelector('input').value.trim();
-      if (kw) performSearch(kw);
+      if (!kw) return;
+      // A question ("What is happening with interest rates?") is a job for
+      // meaning-based search; keyword search would come back empty.
+      if (window.NF?.semantic && window.NFSemanticCore?.looksLikeQuestion(kw)) { window.NF.semantic.openPanel(kw); return; }
+      performSearch(kw);
     });
     document.getElementById('theme-icon')?.addEventListener('click', toggleTheme);
     document.querySelectorAll('[data-nav="bookmarks"]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); showBookmarks(); }));

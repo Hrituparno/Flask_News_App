@@ -293,7 +293,7 @@ def service_worker():
 @app.route('/api/status')
 def status():
     return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
-            "news": "rss+gdelt", "sections": list(news.SECTIONS)}
+            "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health}
 
 
 if __name__ == '__main__':

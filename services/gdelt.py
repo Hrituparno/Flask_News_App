@@ -34,6 +34,18 @@ _lock = threading.Lock()
 _last_call = 0.0
 _cache = OrderedDict()   # query -> (time, articles)
 
+# Last outcome, exposed on /api/status so problems are visible in production.
+health = {"last_ok": None, "last_error": None, "last_ms": None, "last_count": None}
+
+
+def _note(error=None, ms=None, count=None):
+    if error:
+        health["last_error"] = f"{time.strftime('%H:%M:%SZ', time.gmtime())} {error}"[:200]
+    else:
+        health["last_ok"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        health["last_count"] = count
+    health["last_ms"] = ms
+
 # Friendly names for common domains; anything else shows its domain.
 SOURCE_NAMES = {
     "reuters.com": "Reuters", "apnews.com": "AP News", "bbc.com": "BBC News", "bbc.co.uk": "BBC News",
@@ -129,6 +141,8 @@ def search(keyword, timeout=4.5):
             log.info("GDELT throttled; serving feed results only for %r", keyword)
             return hit[1] if hit else []
         _last_call = time.monotonic()
+    started = time.monotonic()
+    elapsed = lambda: int((time.monotonic() - started) * 1000)
     try:
         resp = session.get(API, timeout=(2.0, timeout), params={
             "query": query, "mode": "ArtList", "format": "json", "maxrecords": MAX_RECORDS,
@@ -136,15 +150,19 @@ def search(keyword, timeout=4.5):
         })
         if resp.status_code != 200:
             log.info("GDELT HTTP %s", resp.status_code)
+            _note(f"HTTP {resp.status_code}", elapsed())
             return hit[1] if hit else []
         try:
-            payload = resp.json()
+            payload = resp.json() if resp.text.strip() else {"articles": []}
         except ValueError:   # GDELT reports problems as plain text
             log.info("GDELT says: %s", resp.text[:160])
+            _note(f"text: {resp.text[:120]}", elapsed())
             return hit[1] if hit else []
         articles = parse(payload)
+        _note(ms=elapsed(), count=len(articles))
     except Exception as exc:  # network trouble: fall back to feed results
         log.info("GDELT unavailable: %s", exc)
+        _note(f"{type(exc).__name__}: {exc}", elapsed())
         return hit[1] if hit else []
     _cache[query] = (time.time(), articles)
     _cache.move_to_end(query)

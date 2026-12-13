@@ -8,7 +8,7 @@ from collections import defaultdict, deque
 from flask import Flask, jsonify, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from services import extract, features, follow, llm, news, og
+from services import extract, features, follow, glossary, llm, news, og, quiz
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -399,6 +399,37 @@ def service_worker():
     resp = app.response_class(code, mimetype='application/javascript')
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Current Affairs: daily quiz + glossary (services/quiz.py, services/glossary.py)
+# ---------------------------------------------------------------------------
+# The quiz is rebuilt from the feeds at most every 30 minutes at the CDN; the
+# questions are seeded by the Indian date, so everyone gets the same ones.
+QUIZ_CACHE = "public, max-age=300, s-maxage=1800, stale-while-revalidate=600"
+
+
+@app.route('/current-affairs')
+def current_affairs():
+    return render_template('current_affairs.html', title="Current Affairs",
+                           today=quiz.today_ist(), terms=len(glossary.GLOSSARY),
+                           **_nav_context("current-affairs"))
+
+
+@app.route('/api/quiz')
+def api_quiz():
+    data = quiz.build(news.corpus())
+    resp = jsonify(data)
+    resp.headers["Cache-Control"] = QUIZ_CACHE if data["count"] else "public, max-age=60"
+    return resp
+
+
+@app.route('/api/glossary')
+def api_glossary():
+    resp = jsonify({"terms": glossary.as_json(), "count": len(glossary.GLOSSARY)})
+    # Changes only with a deploy, and the page asks for it with ?v=<release>.
+    resp.headers["Cache-Control"] = "public, max-age=86400" if request.args.get("v") else "public, max-age=3600"
     return resp
 
 

@@ -54,6 +54,52 @@ def test_two_sided_story_says_india_and_abroad(make_page):
     assert page.locator(".chip-lens").count() == 1          # only the Vandalur story, not this one
 
 
+def test_current_affairs_quiz_end_to_end(make_page):
+    page = make_page().go("/current-affairs", wait=".quiz-option")
+    total = int(page.locator(".quiz-meta span").first.inner_text().split(" of ")[1])
+    assert total >= 3
+    page.keyboard.press("1")                                   # answer with the keyboard
+    page.wait_for_selector(".quiz-explain")
+    assert "From " in page.locator(".quiz-source-line").inner_text()
+    assert page.locator(".quiz-option.is-right").count() == 1
+    for _ in range(total - 1):
+        page.click(".quiz-next")
+        page.locator(".quiz-option").first.click()
+        page.wait_for_selector(".quiz-explain")
+    page.click(".quiz-next")                                    # "See my score"
+    page.wait_for_selector(".quiz-end")
+    assert page.locator(".quiz-review li").count() == total
+    page.reload()                                                # progress and streak survive a reload
+    page.wait_for_selector(".quiz-end")
+    assert "1-day streak" in page.locator("#caStats").inner_text()
+
+
+def test_glossary_tab_and_search(make_page):
+    page = make_page().go("/current-affairs", wait=".quiz-option")
+    page.click("#tabGloss")
+    page.fill("#glossSearch", "repo")
+    page.wait_for_selector(".gloss-item")
+    terms = page.locator(".gloss-item dt").all_inner_texts()
+    assert any(t.startswith("Repo rate") for t in terms)
+    assert page.locator("#panelQuiz").is_hidden()
+
+
+def test_glossary_terms_marked_in_story_text(make_page):
+    page = make_page().go("/?category=business")
+    page.locator(".card-open", has_text="gross NPA").first.click()
+    page.wait_for_selector("#modalDescription .gloss, #modalTitle")
+    page.wait_for_selector("#articleModal .gloss")
+    term = page.locator("#articleModal .gloss").first
+    term.click()
+    page.wait_for_selector(".gloss-pop")
+    marked = page.locator("#articleModal .gloss").all_inner_texts()
+    assert {"capital adequacy ratio", "scheduled banks", "Basel III"} <= set(marked)
+    assert "capital" in page.locator(".gloss-pop").inner_text().lower()
+    page.keyboard.press("Escape")
+    assert page.locator(".gloss-pop").count() == 0
+    assert page.locator("#articleModal.show").count() == 1      # Escape closed the popover, not the story
+
+
 def test_question_in_search_box_opens_ask_and_answers(make_page):
     page = make_page().go("/?category=top")
     page.fill("#search-form input", "What is happening with interest rates?")
@@ -128,5 +174,17 @@ def test_no_serious_accessibility_violations(make_page, theme):
     page.goto(pg.base + "/?category=blindspots")
     page.locator(".chip-lens").first.click()
     page.wait_for_selector("#coverageSection .lens-box")
+    problems = _axe(page)
+    assert not problems, json.dumps(problems, indent=1)
+    # Current Affairs: a question with its answer and source shown, then the glossary
+    pg.close_dialogs()
+    page.goto(pg.base + "/current-affairs")
+    page.wait_for_selector(".quiz-option")
+    page.locator(".quiz-option").first.click()
+    page.wait_for_selector(".quiz-explain")
+    problems = _axe(page)
+    assert not problems, json.dumps(problems, indent=1)
+    page.click("#tabGloss")
+    page.wait_for_selector(".gloss-item")
     problems = _axe(page)
     assert not problems, json.dumps(problems, indent=1)

@@ -20,7 +20,9 @@ HERE = os.path.dirname(__file__)
 
 STORIES = {
     "Mint": [("RBI raises repo rate to 6% in surprise move",
-              "The Reserve Bank of India tightened policy to tame inflation. Economists expect two more hikes next year.")],
+              "The Reserve Bank of India tightened policy to tame inflation. Economists expect two more hikes next year."),
+             ("Banks' gross NPA ratio falls to 2.5%, RBI report shows",
+              "The capital adequacy ratio of scheduled banks stayed well above the Basel III minimum, the RBI said.")],
     "The Economic Times": [("Tech major announces 2,000 redundancies",
                             "Staff were told on Monday. The layoffs follow weak sales in Europe.")],
     "BBC News": [("Bus plunges into gorge in Himachal, killing 11 pilgrims",
@@ -121,9 +123,9 @@ class Page:
                                   "e => window.__csp.push(`${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}`))")
         self.base = base_url
 
-    def go(self, path="/?category=india"):
+    def go(self, path="/?category=india", wait=".news-card"):
         self.page.goto(self.base + path)
-        self.page.wait_for_selector(".news-card")
+        self.page.wait_for_selector(wait)
         return self.page
 
     def close_dialogs(self):

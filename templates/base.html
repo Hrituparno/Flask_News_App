@@ -77,6 +77,10 @@
         <a href="{{ url_for('home', category=key) }}" data-category="{{ key }}"
           class="category-link {{ 'lens-link' if key == 'blindspots' }} {{ 'active' if current_category == key }}"
           {% if key == 'blindspots' %}title="Stories only Indian outlets, or only international outlets, covered"{% endif %}>{{ '🔦 ' if key == 'blindspots' }}{{ label }}</a>
+        {% if key == 'blindspots' %}
+        <a href="/current-affairs" class="category-link ca-link {{ 'active' if current_category == 'current-affairs' }}"
+          title="Today's quiz and glossary, built from the day's news">🎯 Current Affairs</a>
+        {% endif %}
         {% endfor %}
         <span class="category-divider" aria-hidden="true">🌍</span>
         {% for key, label in regions %}
@@ -291,6 +295,8 @@
   <script src="{{ asset('js/semantic-core.js') }}" defer></script>
   <script src="{{ asset('js/semantic.js') }}" defer></script>
   <script src="{{ asset('js/follow.js') }}" defer></script>
+  <script src="{{ asset('js/glossary.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
 </body>
 
 </html>

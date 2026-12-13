@@ -126,3 +126,10 @@ def test_cluster_carries_compare():
 def test_single_source_card_has_no_compare():
     [card] = cluster([_item("bbc", "Bus crash in Himachal kills 11 pilgrims")])
     assert "compare" not in card
+
+
+def test_comma_after_a_number_is_a_clause_break_not_a_digit_group():
+    from services.compare import extract_figures
+    figs = [(m, v) for m, v, *_ in extract_figures("Serbia factory blast kills 11, injures 25")]
+    assert figs == [("deaths", 11.0), ("injured", 25.0)]
+    assert [v for _, v, *_ in extract_figures("Floods: 1,00,000 evacuated, 1,250 rescued")] == [100000.0, 1250.0]

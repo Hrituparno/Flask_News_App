@@ -421,7 +421,7 @@ def _public(a):
     return {k: v for k, v in a.items() if not k.startswith("_")}
 
 
-def _finalize(articles, interleave=True, extra_pool=()):
+def _finalize(articles, interleave=True, extra_pool=(), limit=MAX_PER_SECTION):
     seen_urls, seen_titles, unique = set(), set(), []
     for a in articles:
         k = (a["source"]["name"], _key(a["title"]))  # same outlet, same headline (e.g. BBC World + BBC Asia)
@@ -432,9 +432,20 @@ def _finalize(articles, interleave=True, extra_pool=()):
         unique.append(a)
     grouped = cluster(unique, extra_pool)          # same event, different outlets -> one card
     ordered = _interleave(grouped) if interleave else grouped
-    final = [_public(a) for a in ordered][:MAX_PER_SECTION]
+    final = [_public(a) for a in ordered][:limit]
     remember_urls(final)
     return final
+
+
+CORPUS_LIMIT = 400
+
+
+def corpus():
+    """Every story from every feed, grouped by event: what the browser's
+    on-device model searches for "Ask today's news" and search by meaning."""
+    stories = _finalize(fetch_all_feeds(), interleave=False, limit=CORPUS_LIMIT)
+    stories.sort(key=lambda a: a.get("publishedAt") or "", reverse=True)
+    return stories
 
 
 def get_section(section):

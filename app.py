@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import time
@@ -5,7 +6,7 @@ from collections import defaultdict, deque
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 
-from services import extract, features, llm, news, og
+from services import extract, features, follow, llm, news, og
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -297,15 +298,55 @@ def service_worker():
     return resp
 
 
+@app.route('/api/corpus')
+def api_corpus():
+    """Today's stories for on-device semantic search. The model runs in the
+    reader's browser; the server only hands over the text (CDN-cached)."""
+    stories = news.corpus()
+    resp = jsonify({"stories": stories, "count": len(stories)})
+    resp.headers["Cache-Control"] = FEED_CACHE
+    return resp
+
+
+@app.route('/api/follow/check', methods=['POST'])
+def api_follow_check():
+    """What's new for the reader's followed stories. The list lives in their
+    browser; this endpoint is stateless and only reads cached feeds."""
+    body = request.get_json(silent=True) or {}
+    raw = body.get("stories") if isinstance(body.get("stories"), list) else []
+    follows = []
+    for s in raw[:follow.MAX_FOLLOWS]:
+        if not isinstance(s, dict) or not s.get("title"):
+            continue
+        figures = s.get("figures") if isinstance(s.get("figures"), dict) else {}
+        follows.append({
+            "id": str(s.get("id") or "")[:64],
+            "title": str(s["title"])[:300],
+            "description": str(s.get("description") or "")[:600],
+            "seen": [str(u)[:2000] for u in (s.get("seen") if isinstance(s.get("seen"), list) else [])[:300]],
+            "figures": {str(k)[:20]: {"value": float(v.get("value", 0)), "figure": str(v.get("figure", ""))[:40]}
+                        for k, v in list(figures.items())[:12] if isinstance(v, dict)
+                        and isinstance(v.get("value"), (int, float))},
+        })
+    if not follows:
+        return _bad("Nothing to check.")
+    if _rate_limited("follow", 30):
+        return _bad("Too many checks. Try again in a minute.", 429)
+    return jsonify({"stories": follow.check(follows, news.fetch_all_feeds())})
+
+
 @app.route('/api/status')
 def status():
     # ?check=1 fetches every feed first (each is cached for 15 min), so the
     # report covers all of them rather than only those this instance has used.
+    extra = {}
     if request.args.get("check") == "1":
         news.fetch_all_feeds()
+        corpus = news.corpus()   # what /api/corpus sends phones before the first on-device search
+        extra["corpus"] = {"stories": len(corpus), "kb": round(len(json.dumps(corpus)) / 1024)}
     return {"ai": llm.is_configured(), "providers": llm.providers(), "model": llm.model_name(),
             "news": "rss+gdelt", "sections": list(news.SECTIONS), "gdelt": news.gdelt.health,
-            "feeds": news.feeds_report()}
+            "feeds": news.feeds_report(), **extra}
 
 
 if __name__ == '__main__':

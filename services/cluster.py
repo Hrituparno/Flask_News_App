@@ -20,6 +20,8 @@ into A's cluster. Each cluster keeps at most one article per source.
 """
 import re
 
+from .compare import compare
+
 MAX_GAP_SECONDS = 48 * 3600
 
 STOPWORDS = set("""
@@ -222,5 +224,9 @@ def cluster(articles, extra_pool=()):
             item["urlToImage"] = next((m["urlToImage"] for m in c["members"] if m.get("urlToImage")), None)
         item["coverage"] = [_summary(m) for m in others]
         item["sources_count"] = len(c["sources"])
+        if len(c["sources"]) > 1:
+            found = compare([primary] + others)   # numbers check + word choice, no AI
+            if found:
+                item["compare"] = found
         out.append(item)
     return out

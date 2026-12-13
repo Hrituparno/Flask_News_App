@@ -33,6 +33,16 @@
           <input class="form-control search-input" type="search" placeholder="Search the world..." aria-label="Search news" required>
         </form>
 
+        <button class="btn btn-sm btn-premium btn-follow" type="button" data-follow="open" hidden
+          title="Stories you follow: new reports and changed figures">
+          🔔<span class="follow-count" hidden></span>
+        </button>
+
+        <button class="btn btn-sm btn-premium btn-ask-ai" type="button" data-semantic="open"
+          title="Ask today's news: AI that runs on your device">
+          ✨<span class="d-none d-md-inline ms-1">Ask</span>
+        </button>
+
         <button class="btn btn-sm btn-premium btn-commute" type="button" data-commute="open" title="Commute Mode: listen to your news">
           🎧<span class="d-none d-md-inline ms-1">Commute</span>
         </button>
@@ -66,6 +76,56 @@
   <main class="container mb-5">
     {% block content %}{% endblock %}
   </main>
+
+  <!-- ====================== Ask today's news (on-device AI) ====================== -->
+  <div class="modal fade" id="semanticModal" tabindex="-1" aria-labelledby="semTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content glass sem-modal">
+        <div class="modal-header border-0 pb-0">
+          <div>
+            <h5 class="modal-title fw-bold" id="semTitle">✨ Ask today's news</h5>
+            <p class="ai-meta mb-0">Finds stories by meaning, not just matching words: “rate hike” finds “RBI raises repo rate”.
+              The AI runs on your device. The first use downloads a small model (<span id="semModelSize">23 MB</span>), then it's cached.</p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <form id="semForm" class="sem-form" role="search">
+            <input id="semQuery" class="form-control" type="search" placeholder="Ask a question or describe a topic…"
+              aria-label="Ask today's news" autocomplete="off" maxlength="200">
+            <button id="semGo" class="btn btn-premium" type="submit">Ask</button>
+          </form>
+          <div class="sem-examples">
+            <span>Try:</span>
+            <button type="button" class="chip-ghost" data-sem-example>What is happening with interest rates?</button>
+            <button type="button" class="chip-ghost" data-sem-example>job cuts</button>
+            <button type="button" class="chip-ghost" data-sem-example>Why are people protesting?</button>
+          </div>
+          <div id="semStatus" class="sem-status" hidden role="status" aria-live="polite">
+            <span id="semStatusText"></span>
+            <div id="semProgress" class="sem-progress" hidden><div></div></div>
+          </div>
+          <div id="semResults" class="sem-results"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================ Followed stories ============================ -->
+  <div class="modal fade" id="followModal" tabindex="-1" aria-labelledby="followTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+      <div class="modal-content glass sem-modal">
+        <div class="modal-header border-0 pb-0">
+          <div>
+            <h5 class="modal-title fw-bold" id="followTitle">🔔 Stories you follow</h5>
+            <p class="ai-meta mb-0">New reports since you last looked, and figures that changed.</p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="followBody"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- ============================== Article modal ============================== -->
   <div class="modal fade" id="articleModal" tabindex="-1" aria-labelledby="modalTitle" aria-hidden="true">
@@ -119,6 +179,7 @@
 
         <div class="modal-footer">
           <span id="modalTime" class="me-auto small opacity-50"></span>
+          <button id="modalFollowBtn" class="btn btn-sm btn-glass" type="button">🔔 Follow</button>
           <button id="modalBookmarkBtn" class="btn btn-sm btn-glass" type="button" aria-label="Save for offline reading">🔖 Save</button>
           <button id="listenBtn" class="btn btn-sm btn-glass" type="button">🎧 Listen</button>
           <button id="askBtn" class="btn btn-sm btn-ai px-3" type="button">💬 Ask <span id="askBtnCount"></span></button>
@@ -212,6 +273,9 @@
   <script src="{{ url_for('static', filename='js/saved.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/ask.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/commute.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/semantic-core.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/semantic.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/follow.js') }}" defer></script>
 </body>
 
 </html>

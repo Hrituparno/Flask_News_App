@@ -22,6 +22,48 @@
     return esc(title).replace(/[\p{L}\p{N}][\p{L}\p{N}'’.%-]*/gu, (w) => (uniqueSet.has(norm(w)) ? `<mark>${w}</mark>` : w));
   }
 
+  // ---- coverage intelligence (computed server-side in services/compare.py, no AI)
+  const STATUS = {
+    conflict: { cls: 'is-conflict', text: 'Reports conflict' },
+    varies: { cls: 'is-varies', text: 'Figures vary' },
+    agree: { cls: 'is-agree', text: 'Consistent' },
+  };
+
+  function numbersHtml(nums) {
+    if (!nums?.metrics?.length) return '';
+    const rows = nums.metrics.map((m) => {
+      const st = STATUS[m.status] || STATUS.agree;
+      return `<div class="numbers-row">
+        <div class="numbers-label">${esc(m.label)} <span class="numbers-status ${st.cls}">${st.text}</span></div>
+        <ul class="numbers-reports">${m.reports.map((r, i) => `<li>
+          <span class="numbers-source">${esc(r.source)}</span>
+          <strong>${esc(r.figure)}</strong>
+          ${r.publishedAt ? `<span class="numbers-time">${esc(timeAgo(r.publishedAt))}${i === 0 ? ' · latest' : ''}</span>` : ''}
+        </li>`).join('')}</ul>
+      </div>`;
+    }).join('');
+    const note = nums.status === 'conflict'
+      ? 'Exact counts that cannot both be true. Check the newest report and the original sources.'
+      : nums.status === 'varies'
+        ? 'Different values that can both be true (e.g. “at least 1,300” and “1,770”). Counts often rise as a story develops.'
+        : 'Every outlet reports compatible figures.';
+    return `<div class="numbers-check">
+      <div class="coverage-subhead">🔢 Numbers check</div>
+      ${rows}
+      <p class="ai-meta mb-0">${note} Figures are copied from each outlet's headline and summary, never generated.</p>
+    </div>`;
+  }
+
+  function wordChoiceHtml(groups) {
+    if (!groups?.length) return '';
+    return `<div class="word-choice">
+      <div class="coverage-subhead">🔍 Word choice</div>
+      ${groups.map((g) => `<div class="word-choice-row"><span class="word-choice-label">${esc(g.label)}</span>
+        ${g.choices.map((c) => `<span class="word-choice-item"><span>${esc(c.source)}</span>
+          ${c.words.map((w) => `<q>${esc(w)}</q>`).join(' ')}</span>`).join('')}</div>`).join('')}
+    </div>`;
+  }
+
   function render(article) {
     const box = document.getElementById('coverageSection');
     if (!box) return;
@@ -40,6 +82,8 @@
         <span class="coverage-kicker">🗞️ Compare coverage · ${versions.length} outlets</span>
         ${shared.length ? `<span class="coverage-common">All mention: ${shared.map((w) => `<span>${esc(w)}</span>`).join('')}</span>` : ''}
       </div>
+      ${numbersHtml(article.compare?.numbers)}
+      ${wordChoiceHtml(article.compare?.word_choice)}
       <div class="coverage-grid">
         ${versions.map((v, i) => {
           const unique = new Set([...sets[i]].filter((w) => counts.get(w) === 1));
@@ -68,6 +112,7 @@
           urlToImage: v.urlToImage, publishedAt: v.publishedAt,
         })),
         sources_count: article.sources_count,
+        compare: article.compare,
       }, { focus: 'coverage' });
     }));
   }

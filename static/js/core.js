@@ -214,6 +214,11 @@
       parts.push(`<button type="button" class="chip chip-coverage" data-action="coverage"
         title="Compare how ${art.sources_count} outlets cover this story">🗞️ Covered by ${art.sources_count} sources</button>`);
     }
+    const figures = art.compare?.numbers?.status;
+    if (figures === 'conflict' || figures === 'varies') {
+      parts.push(`<button type="button" class="chip chip-figures ${figures === 'conflict' ? 'is-conflict' : ''}" data-action="coverage"
+        title="Outlets report different figures for this story">🔢 ${figures === 'conflict' ? 'Figures conflict' : 'Figures vary'}</button>`);
+    }
     if (art.mood?.label === 'constructive') parts.push('<span class="chip chip-constructive">🌱 Constructive</span>');
     if (a?.clickbait) parts.push(`<span class="chip ${BAIT_CLASS[a.clickbait] || ''}">🎣 ${esc(a.clickbait)} clickbait</span>`);
     if (state.view === 'bookmarks' && getSaved(art.url)?.text) parts.push('<span class="chip chip-offline">📴 Offline</span>');

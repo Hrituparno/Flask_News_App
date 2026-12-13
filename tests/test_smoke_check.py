@@ -128,6 +128,7 @@ def test_status_reports_failing_feeds(monkeypatch):
     assert feeds["checked"] == len({u for _, fl in news.SECTIONS.values() for _, u in fl})
     assert [f["source"] for f in feeds["failing"]] == ["BusinessLine"]
     assert "403" in feeds["failing"][0]["error"]
+    assert data["corpus"]["stories"] > 0 and data["corpus"]["kb"] >= 0
 
 
 def test_smoke_check_lists_dead_feeds_without_failing(site, monkeypatch):
@@ -145,3 +146,15 @@ def test_smoke_check_lists_dead_feeds_without_failing(site, monkeypatch):
     report = smoke_check.run("https://example.test")
     assert "feeds healthy" not in report.failures
     assert any("feed down: Business Standard" in line for line in report.lines)
+
+
+def test_corpus_endpoint_returns_every_section_grouped(site):
+    data = site.get("/api/corpus").get_json()
+    stories = data["stories"]
+    assert data["count"] == len(stories) > 0
+    # Every feed serves the same two events, so grouping must collapse them to two cards.
+    assert sorted(s["title"].split()[0] for s in stories) == ["Earthquake", "Parliament"]
+    assert all(s["sources_count"] > 1 for s in stories)
+    assert all(not k.startswith("_") for s in stories for k in s)       # no internal fields leak
+    resp = site.get("/api/corpus")
+    assert "s-maxage" in resp.headers["Cache-Control"]

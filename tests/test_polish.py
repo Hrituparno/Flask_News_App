@@ -166,3 +166,18 @@ def test_feed_payload_mood_covers_whole_section_not_just_page(client, monkeypatc
     data = client.get("/?ajax=1").get_json()
     assert len(data["articles"]) == 20
     assert data["mood"]["total"] == 60 and data["mood"]["heavy"] == 10   # the gauge reads these totals
+
+
+def test_service_worker_caches_every_app_script():
+    """A script missing from the SW shell list breaks offline use; a stale
+    VERSION serves last release's JS with this release's HTML."""
+    import os
+    import re
+    root = os.path.join(os.path.dirname(__file__), "..")
+    sw = open(os.path.join(root, "static", "sw.js")).read()
+    base = open(os.path.join(root, "templates", "base.html")).read()
+    scripts = set(re.findall(r"filename='(js/[\w.-]+\.js)'", base))
+    assert scripts, "no scripts found in base.html"
+    for path in scripts:
+        assert f"'/static/{path}'" in sw, f"{path} is loaded by base.html but not cached by sw.js"
+    assert re.search(r"const VERSION = 'nfx-v\d+'", sw)

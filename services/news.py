@@ -25,7 +25,9 @@ from email.utils import parsedate_to_datetime
 import feedparser
 
 from . import gdelt
-from .cluster import cluster, signature
+import math
+
+from .cluster import STOPWORDS, _stem, cluster, signature
 from .http import Deadline, session
 from .mood import score_article, summarize_mood
 
@@ -401,6 +403,46 @@ def _url_key(url):
     return re.sub(r"[?#].*$", "", (url or "").lower()).rstrip("/")
 
 
+GDELT_WAIT = 1.5      # seconds to wait for GDELT once the feed scan is done
+MIN_COVERAGE = 0.7    # share of the query's weight a story must match (rare words weigh more)
+
+
+def _tokens(text):
+    """Whole-word tokens, stemmed, so "Serbia" never matches "rbi" and "rates" matches "rate"."""
+    return {_stem(w) for w in re.findall(r"\w+", (text or "").lower())}
+
+
+def query_terms(keyword):
+    terms = [_stem(w) for w in re.findall(r"\w+", (keyword or "").lower()) if len(w) > 1]
+    content = [t for t in terms if t not in STOPWORDS]
+    return list(dict.fromkeys(content or terms))   # keep order, drop repeats
+
+
+def match_stories(pool, keyword):
+    """Rank `pool` for `keyword` by whole-word matches, weighting rare words (IDF).
+
+    A story qualifies when the words it contains carry at least MIN_COVERAGE
+    of the query's total weight. So "RBI repo rate" needs RBI (rare, heavy)
+    and won't return every story that merely mentions a rate.
+    """
+    terms = query_terms(keyword)
+    if not terms:
+        return []
+    docs = [(a, _tokens(a["title"]), _tokens(a.get("description"))) for a in pool]
+    n = len(docs) or 1
+    idf = {t: math.log(1 + n / (1 + sum(t in tt or t in td for _, tt, td in docs))) for t in terms}
+    total = sum(idf.values())
+    scored = []
+    for a, tt, td in docs:
+        matched = [t for t in terms if t in tt or t in td]
+        if sum(idf[t] for t in matched) < MIN_COVERAGE * total:
+            continue
+        score = sum(idf[t] * (3 if t in tt else 1) for t in matched)
+        scored.append((score, a["_ts"], a))
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [a for _, _, a in scored]
+
+
 def search_with_meta(keyword, use_gdelt=True):
     """Search the RSS feeds (usually cached) and, in parallel, the wider world via GDELT.
 
@@ -412,8 +454,7 @@ def search_with_meta(keyword, use_gdelt=True):
     Returns (results, world) where world is "ok", "pending" (GDELT still
     running; its answer will be cached for the next search) or "off".
     """
-    words = [w for w in re.findall(r"\w+", keyword.lower()) if len(w) > 1]
-    if not words:
+    if not query_terms(keyword):
         return [], "off"
     deadline = Deadline(SEARCH_BUDGET)
     world_state, world_items, future = "off", [], None
@@ -426,19 +467,12 @@ def search_with_meta(keyword, use_gdelt=True):
 
     all_feeds = {url: (src, url) for _, feeds in SECTIONS.values() for src, url in feeds}
     pool = fetch_many(list(all_feeds.values()), budget=min(FETCH_BUDGET, max(0.5, deadline.left() - 1.0)))
-
-    def rank(a):
-        hay_t, hay_d = a["title"].lower(), (a["description"] or "").lower()
-        return sum(3 * (w in hay_t) + (w in hay_d) for w in words)
-
-    hits = [a for a in pool if all(w in (a["title"] + " " + (a["description"] or "")).lower() for w in words)]
-    if not hits:  # fall back to "any word" matching
-        hits = [a for a in pool if rank(a) > 0]
-    hits.sort(key=lambda a: (rank(a), a["_ts"]), reverse=True)
+    hits = match_stories(pool, keyword)
 
     if future is not None:
+        # GDELT is a bonus: never hold the response for it beyond a short grace period.
         try:
-            world_items = future.result(timeout=max(0.1, deadline.left() - 0.2))
+            world_items = future.result(timeout=max(0.1, min(GDELT_WAIT, deadline.left() - 0.2)))
             world_state = "ok"
         except gdelt.Unavailable:
             world_state = "off"

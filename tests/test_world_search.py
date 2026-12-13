@@ -100,6 +100,12 @@ def test_search_network_failure_raises_unavailable(real_gdelt, monkeypatch):
     with pytest.raises(real_gdelt.Unavailable):
         real_gdelt.search("Noto earthquake")
     assert real_gdelt.health["last_error"]
+    calls = []
+    monkeypatch.setattr(real_gdelt.session, "get", lambda *a, **k: calls.append(1))
+    monkeypatch.setattr(real_gdelt, "_last_call", 0.0)
+    with pytest.raises(real_gdelt.Unavailable):          # circuit breaker: no new request
+        real_gdelt.search("another topic")
+    assert not calls
 
 
 def test_unreachable_gdelt_still_serves_feeds(feeds, monkeypatch):

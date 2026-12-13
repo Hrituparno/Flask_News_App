@@ -54,6 +54,14 @@ flowchart LR
 - Every outbound call has its own timeout. Feeds get 3 s each and 6 s together; a slow publisher is skipped, never awaited.
 - A `Deadline` object is passed down the call chain, so later steps (AI call, provider fallback) only use the time that's actually left.
 - Search runs the feed scan and the GDELT call **concurrently** on a thread pool, with a 7 s overall budget.
+- **Failure handling, learned in production:** from Vercel's AWS region, GDELT often never finishes the TLS handshake. Status tracing showed timeouts at 3 s and then at 8 s. The design absorbs this:
+  1. GDELT runs on a worker, and the response waits only within its own budget.
+  2. A late answer is cached, so the next search gets it.
+  3. Partial responses get a 60 s CDN life instead of 15 min.
+  4. After a network failure, a **circuit breaker** skips GDELT for 10 minutes, so users get feed results instantly instead of waiting on a dead dependency.
+  5. `/api/status` shows the last GDELT error, latency and success time.
+  
+  On a host with reliable GDELT access (or locally), world results merge in.
 - A feed that finishes after its request's deadline still warms the cache for the next visitor.
 
 ### 3.3 Three cache layers
@@ -106,7 +114,7 @@ flowchart LR
 
 ## 4. Testing
 
-- **174 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed.
+- **178 pytest tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed.
 - They cover feed edge cases (RDF dates, tracking pixels, run-on summaries), the clustering pairs, the budget and timeout behaviour, provider fallback and retired models, SSRF and allowlists, cache headers, and the no-AI engine.
 - **Live verification on Vercel previews** caught things unit tests couldn't. DW's alternative feed had no images either, so that change was reverted. NPR's real feed gave its photos through `content:encoded`.
 

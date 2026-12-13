@@ -138,6 +138,8 @@ def parse(payload):
     return out
 
 
+COOLDOWN = 600.0          # after a network failure, stop trying for 10 minutes (circuit breaker)
+_down_until = 0.0
 CONNECT_TIMEOUT = 8.0     # GDELT's TLS handshake alone can exceed 3 s from some regions
 BACKGROUND_TIMEOUT = 12.0  # GDELT is often slow; callers only wait as long as their own budget allows
 
@@ -148,13 +150,15 @@ def search(keyword, timeout=BACKGROUND_TIMEOUT):
     Usually run on a worker thread: the request waits only within its own
     budget, and a late answer still lands in the cache for the next search.
     """
-    global _last_call
+    global _last_call, _down_until
     query = build_query(keyword)
     if not query:
         return []
     hit = _cache.get(query)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
+    if time.monotonic() < _down_until:
+        raise Unavailable("circuit open after a recent failure")
     with _lock:
         if time.monotonic() - _last_call < MIN_INTERVAL:
             log.info("GDELT throttled; serving feed results only for %r", keyword)
@@ -182,6 +186,7 @@ def search(keyword, timeout=BACKGROUND_TIMEOUT):
     except Exception as exc:  # network trouble: fall back to feed results
         log.info("GDELT unavailable: %s", exc)
         _note(f"{type(exc).__name__}: {exc}", elapsed())
+        _down_until = time.monotonic() + COOLDOWN
         if hit:
             return hit[1]
         raise Unavailable(str(exc)) from exc

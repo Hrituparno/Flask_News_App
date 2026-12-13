@@ -440,7 +440,9 @@ def search_with_meta(keyword, use_gdelt=True):
         try:
             world_items = future.result(timeout=max(0.1, deadline.left() - 0.2))
             world_state = "ok"
-        except Exception as exc:  # still running (it will fill the cache) or failed
+        except gdelt.Unavailable:
+            world_state = "off"
+        except Exception as exc:  # still running: its answer will fill the cache
             log.info("GDELT not ready for this request: %s", type(exc).__name__)
             world_state = "pending"
     seen = {_url_key(a["url"]) for a in hits} | {(a["source"]["name"], _key(a["title"])) for a in hits}

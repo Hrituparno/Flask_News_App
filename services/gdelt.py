@@ -74,6 +74,10 @@ def source_name(domain):
     return domain or "Web"
 
 
+class Unavailable(Exception):
+    """GDELT could not be reached; callers show feed results only."""
+
+
 def cached(keyword):
     """Fresh cached results for `keyword`, or None."""
     query = build_query(keyword)
@@ -134,6 +138,7 @@ def parse(payload):
     return out
 
 
+CONNECT_TIMEOUT = 8.0     # GDELT's TLS handshake alone can exceed 3 s from some regions
 BACKGROUND_TIMEOUT = 12.0  # GDELT is often slow; callers only wait as long as their own budget allows
 
 
@@ -158,7 +163,7 @@ def search(keyword, timeout=BACKGROUND_TIMEOUT):
     started = time.monotonic()
     elapsed = lambda: int((time.monotonic() - started) * 1000)
     try:
-        resp = session.get(API, timeout=(3.0, timeout), params={
+        resp = session.get(API, timeout=(CONNECT_TIMEOUT, timeout), params={
             "query": query, "mode": "ArtList", "format": "json", "maxrecords": MAX_RECORDS,
             "timespan": TIMESPAN, "sort": "HybridRel",
         })
@@ -177,7 +182,9 @@ def search(keyword, timeout=BACKGROUND_TIMEOUT):
     except Exception as exc:  # network trouble: fall back to feed results
         log.info("GDELT unavailable: %s", exc)
         _note(f"{type(exc).__name__}: {exc}", elapsed())
-        return hit[1] if hit else []
+        if hit:
+            return hit[1]
+        raise Unavailable(str(exc)) from exc
     _cache[query] = (time.time(), articles)
     _cache.move_to_end(query)
     while len(_cache) > 200:

@@ -93,11 +93,21 @@ def test_search_handles_plain_text_errors(real_gdelt, monkeypatch):
     assert real_gdelt.search("Noto earthquake") == []
 
 
-def test_search_network_failure_is_empty(real_gdelt, monkeypatch):
+def test_search_network_failure_raises_unavailable(real_gdelt, monkeypatch):
     def boom(*a, **k):
         raise OSError("down")
     monkeypatch.setattr(real_gdelt.session, "get", boom)
-    assert real_gdelt.search("Noto earthquake") == []
+    with pytest.raises(real_gdelt.Unavailable):
+        real_gdelt.search("Noto earthquake")
+    assert real_gdelt.health["last_error"]
+
+
+def test_unreachable_gdelt_still_serves_feeds(feeds, monkeypatch):
+    def down(kw, timeout=12.0):
+        raise news.gdelt.Unavailable("down")
+    monkeypatch.setattr(news.gdelt, "search", down)
+    results, world = news.search_with_meta("Noto")
+    assert results and world == "off"
 
 
 # ------------------------------------------------------------------ merged search

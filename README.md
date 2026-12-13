@@ -1,5 +1,7 @@
 # 📰 NewsFlash X
 
+[![Tests](https://github.com/Hrituparno/Flask_News_App/actions/workflows/ci.yml/badge.svg)](https://github.com/Hrituparno/Flask_News_App/actions/workflows/ci.yml) [![Live site check](https://github.com/Hrituparno/Flask_News_App/actions/workflows/live-check.yml/badge.svg)](https://github.com/Hrituparno/Flask_News_App/actions/workflows/live-check.yml)
+
 A free international news reader with a 360° bias check, a doomscroll filter and hands-free audio. It runs entirely on free tiers: Vercel Hobby, public RSS feeds and free AI APIs. It needs **no paid plan and no credit card**.
 
 | Feature | What it does | Cost per use |
@@ -59,6 +61,12 @@ python app.py             # http://127.0.0.1:5000
 
 Run the tests with `pip install pytest && pytest`. The feeds and the AI are mocked, so no network is needed.
 
+Check a deployed site against today's real news with `python scripts/smoke_check.py https://flask-news-app.vercel.app`. It needs no install.
+
+**Continuous checks (GitHub Actions):**
+- **Tests** run lint and the full pytest suite on every push and PR.
+- **Live site check** runs the smoke check against production every 6 hours and after each production deploy. It checks that sections serve live news within the 8 s budget, that search finds a word from today's top headline and every result really contains it, and that nonsense searches return nothing. Run it on demand from the Actions tab. To check another URL, set the repo variable `SMOKE_URL`.
+
 ## Deploying to Vercel (Hobby)
 
 1. Import the repo. `vercel.json` is already set up.
@@ -77,6 +85,8 @@ services/extract.py     Full-text extraction (trafilatura) with SSRF protection
 services/http.py        Shared pooled HTTP session + request deadline helper
 templates/, static/     Glassmorphic UI (core, analyze, ask, commute JS modules)
 tests/                  pytest suite with fixture RSS feeds
+scripts/smoke_check.py  Live check of a deployed site (stdlib only)
+.github/workflows/      CI tests + scheduled live check
 ```
 
 Headlines and summaries belong to their publishers. Saved full text stays in the reader's own browser for personal offline reading, always with a link to the original. NewsFlash shows them as published in their RSS feeds and links back to the original.

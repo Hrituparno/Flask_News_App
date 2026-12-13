@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ story.title }} | NewsFlash X{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_title %}{{ story.title }}{% endblock %}
+{% block og_description %}{{ description }}{% endblock %}
+{% block meta_description %}{{ description }}{% endblock %}
+{% block og_url %}{{ request.url_root.rstrip('/') }}{{ canonical }}{% endblock %}
+{% block og_image %}{{ image }}{% endblock %}
+{% block og_image_alt %}{{ story.title }}: {{ outlets|length }} outlet{{ 's' if outlets|length != 1 }} compared on NewsFlash X{% endblock %}
+{% block head_extra %}
+  <link rel="canonical" href="{{ request.url_root.rstrip('/') }}{{ canonical }}">
+  {% if story.publishedAt %}<meta property="article:published_time" content="{{ story.publishedAt }}">{% endif %}
+{% endblock %}
+
+{% block content %}
+<script id="initial-data" type="application/json">{{ initial|tojson }}</script>
+
+<article class="story-page" aria-labelledby="storyTitle">
+  <a class="story-back" href="/">← All stories</a>
+
+  <p class="story-kicker">
+    {% if outlets|length > 1 %}{{ outlets|length }} outlets{% else %}{{ story.source.name }}{% endif %}
+    {% if story.publishedAt %} · {{ story.publishedAt|ist }}{% endif %}
+  </p>
+  <h1 id="storyTitle" class="story-title">{{ story.title }}</h1>
+  {% if summary %}<p class="story-dek">{{ summary }}</p>{% endif %}
+
+  {% if story.urlToImage %}
+  <img class="story-hero" src="{{ story.urlToImage|safe_url }}" alt="" referrerpolicy="no-referrer" decoding="async" loading="lazy">
+  {% endif %}
+
+  <div class="story-actions">
+    <button type="button" class="btn btn-premium" data-share hidden>🔗 Share</button>
+    <button type="button" class="btn btn-ai" data-story-analyze hidden>🔍 Analyze this story</button>
+    <a class="btn btn-glass" href="{{ story.url|safe_url }}" target="_blank" rel="noopener noreferrer">Read at {{ story.source.name }}</a>
+  </div>
+  <p id="shareNote" class="story-share-note" role="status" aria-live="polite"></p>
+
+  {% if lens %}
+  <section class="story-section" aria-labelledby="lensTitle">
+    <h2 id="lensTitle">🔦 Coverage lens</h2>
+    <div class="lens-box">
+      <div class="lens-groups">
+        <div class="lens-group"><span class="lens-label">Indian outlets</span>{% for n in lens.india %}<span>{{ n }}</span>{% else %}<em>none</em>{% endfor %}</div>
+        <div class="lens-group"><span class="lens-label">International</span>{% for n in lens.world %}<span>{{ n }}</span>{% else %}<em>none</em>{% endfor %}</div>
+      </div>
+      {% if lens.blindspot == 'india' %}
+      <p class="lens-verdict is-blindspot">Only Indian outlets covered this. International outlets, including BBC News's India desk, haven't reported it.</p>
+      {% elif lens.blindspot == 'world' %}
+      <p class="lens-verdict is-blindspot">Only international outlets covered this India story. None of the Indian outlets we follow have reported it.</p>
+      {% elif lens.kind == 'both' %}
+      <p class="lens-verdict">Covered in India and abroad.</p>
+      {% elif lens.elsewhere %}
+      <p class="lens-verdict">{{ 'International' if lens.kind == 'india' else 'Indian' }} outlets covered the wider story: {{ lens.elsewhere|join(', ') }}.</p>
+      {% endif %}
+      {% if first %}
+      <p class="lens-first">⏱️ Reported first by <strong>{{ first.source }}</strong>,
+        {% if first.lead_minutes < 60 %}{{ first.lead_minutes }} min{% elif first.lead_minutes >= 2160 %}{{ (first.lead_minutes / 1440)|round|int }} days{% else %}{{ (first.lead_minutes // 60) }} h{% endif %} before {{ first.next }}.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if numbers %}
+  <section class="story-section" aria-labelledby="numTitle">
+    <h2 id="numTitle">🔢 Numbers check</h2>
+    <p class="story-section-note">
+      {% if numbers.status == 'conflict' %}<strong>The outlets' figures don't match.</strong>
+      {% elif numbers.status == 'varies' %}The figures vary between outlets, often because they were updated at different times.
+      {% else %}The outlets' figures agree.{% endif %}
+      Each figure is copied from the outlet's own text.
+    </p>
+    {% for m in numbers.metrics %}
+    <table class="story-table">
+      <caption>{{ m.label }}{% if m.status == 'conflict' %} <span class="story-flag">don't match</span>{% endif %}</caption>
+      <thead><tr><th scope="col">Outlet</th><th scope="col">Figure</th><th scope="col">Reported</th></tr></thead>
+      <tbody>
+        {% for r in m.reports %}<tr><td>{{ r.source }}</td><td><strong>{{ r.figure }}</strong></td><td>{{ r.publishedAt|ist }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if word_choice %}
+  <section class="story-section" aria-labelledby="wordTitle">
+    <h2 id="wordTitle">🗣️ Word choice</h2>
+    <ul class="story-words">
+      {% for g in word_choice %}
+      <li><strong>{{ g.label }}:</strong>
+        {% for c in g.choices %}{{ c.source }} said “{{ c.words|join('”, “') }}”{{ '; ' if not loop.last }}{% endfor %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="story-section" aria-labelledby="howTitle">
+    <h2 id="howTitle">{% if members|length > 1 %}How each outlet reported it{% else %}The report{% endif %}</h2>
+    <ol class="story-reports">
+      {% for m in members %}
+      <li>
+        <p class="story-report-meta"><strong>{{ m.source }}</strong>{% if m.publishedAt %} · {{ m.publishedAt|ist }}{% endif %}</p>
+        <a class="story-report-title" href="{{ m.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ m.title }}</a>
+        {% if m.description %}<p class="story-report-desc">{{ m.description }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <p class="story-foot">Headlines and summaries belong to their publishers and come from their public RSS feeds.
+    NewsFlash groups them by event and compares them without AI.</p>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/story.js') }}" defer></script>
+{% endblock %}

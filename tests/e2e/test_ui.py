@@ -1,5 +1,6 @@
 """What a reader does, in a real browser (Chromium), on desktop and phone widths."""
 import json
+import re
 import os
 
 import pytest
@@ -100,6 +101,38 @@ def test_glossary_terms_marked_in_story_text(make_page):
     assert page.locator("#articleModal.show").count() == 1      # Escape closed the popover, not the story
 
 
+def test_share_a_story_and_open_its_page(make_page):
+    pg = make_page()
+    page = pg.go()
+    page.click("#hero-section .card-open")
+    page.click("#modalShareBtn")
+    page.wait_for_selector("#error-toast.is-info")
+    assert "Link copied" in page.locator("#error-message").inner_text()
+    link = page.evaluate("navigator.clipboard.readText()")
+    assert re.search(r"/story/[0-9a-f]{10}/[a-z0-9-]+$", link), link
+    page.goto(link)
+    page.wait_for_selector("#storyTitle")
+    assert page.locator(".story-reports li").count() >= 2            # the bus story: BBC News + The Hindu
+    assert "Deaths" in page.locator("#numTitle ~ table caption").first.inner_text()
+    assert page.locator("[data-share]").is_visible()
+    img = page.request.get(page.locator('meta[property="og:image"]').get_attribute("content"))
+    assert img.status == 200 and img.headers["content-type"] == "image/png"
+    page.click("[data-story-analyze]")                                 # the full app still works here
+    page.wait_for_selector(".bait-checks")
+
+
+def test_story_page_reads_without_javascript(make_page):
+    pg = make_page()
+    page = pg.go()
+    href = page.evaluate("(() => { const a = document.querySelector('#hero-section .news-card')._article;"
+                         " return `/story/${a.sid}/${a.slug}`; })()")
+    nojs = make_page(js=False).page
+    nojs.goto(pg.base + href)
+    assert nojs.locator("#storyTitle").is_visible()
+    assert nojs.locator(".story-reports li").count() >= 2
+    assert nojs.locator("[data-share]").is_hidden()                    # nothing that needs JS is offered
+
+
 def test_question_in_search_box_opens_ask_and_answers(make_page):
     page = make_page().go("/?category=top")
     page.fill("#search-form input", "What is happening with interest rates?")
@@ -186,5 +219,14 @@ def test_no_serious_accessibility_violations(make_page, theme):
     assert not problems, json.dumps(problems, indent=1)
     page.click("#tabGloss")
     page.wait_for_selector(".gloss-item")
+    problems = _axe(page)
+    assert not problems, json.dumps(problems, indent=1)
+    # A story page
+    page.goto(pg.base + "/?category=india")
+    page.wait_for_selector(".news-card")
+    href = page.evaluate("(() => { const a = document.querySelector('#hero-section .news-card')._article;"
+                         " return `/story/${a.sid}/${a.slug}`; })()")
+    page.goto(pg.base + href)
+    page.wait_for_selector("[data-share]:not([hidden])")
     problems = _axe(page)
     assert not problems, json.dumps(problems, indent=1)

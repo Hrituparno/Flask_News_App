@@ -4,22 +4,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="NewsFlash X: free international news with a 360° bias check, a Constructive filter and hands-free audio briefings.">
+  <meta name="description" content="{% block meta_description %}NewsFlash X: free international news with a 360° bias check, a Constructive filter and hands-free audio briefings.{% endblock %}">
   <meta name="theme-color" content="#6366f1">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="48x48" href="{{ asset('img/favicon-48.png') }}">
   <link rel="apple-touch-icon" href="{{ asset('img/apple-touch-icon.png') }}">
   {# Link previews (WhatsApp, X, LinkedIn, Slack) #}
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   <meta property="og:site_name" content="NewsFlash X">
   <meta property="og:title" content="{% block og_title %}NewsFlash X: free world and India news, checked{% endblock %}">
   <meta property="og:description" content="{% block og_description %}Compare how outlets cover each story, check their numbers and headlines, and ask today's news with AI that runs on your device. No account, no ads.{% endblock %}">
-  <meta property="og:url" content="{{ request.url }}">
-  <meta property="og:image" content="{{ request.url_root.rstrip('/') }}{{ asset('img/og-image.png') }}">
+  <meta property="og:url" content="{% block og_url %}{{ request.url }}{% endblock %}">
+  <meta property="og:image" content="{{ request.url_root.rstrip('/') }}{% block og_image %}{{ asset('img/og-image.png') }}{% endblock %}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="NewsFlash X: free world and India news, checked">
+  <meta property="og:image:alt" content="{% block og_image_alt %}NewsFlash X: free world and India news, checked{% endblock %}">
   <meta name="twitter:card" content="summary_large_image">
+  {% block head_extra %}{% endblock %}
   <title>{% block title %}NewsFlash X | Global News Engine{% endblock %}</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -198,6 +199,7 @@
 
         <div class="modal-footer">
           <span id="modalTime" class="me-auto small opacity-50"></span>
+          <button id="modalShareBtn" class="btn btn-sm btn-glass" type="button" aria-label="Share this story" title="Share this story">🔗<span class="d-none d-sm-inline"> Share</span></button>
           <button id="modalFollowBtn" class="btn btn-sm btn-glass" type="button">🔔 Follow</button>
           <button id="modalBookmarkBtn" class="btn btn-sm btn-glass" type="button" aria-label="Save for offline reading">🔖 Save</button>
           <button id="listenBtn" class="btn btn-sm btn-glass" type="button">🎧 Listen</button>
@@ -296,6 +298,7 @@
   <script src="{{ asset('js/semantic.js') }}" defer></script>
   <script src="{{ asset('js/follow.js') }}" defer></script>
   <script src="{{ asset('js/glossary.js') }}" defer></script>
+  <script src="{{ asset('js/share.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 

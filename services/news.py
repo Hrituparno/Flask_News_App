@@ -440,13 +440,14 @@ def _finalize(articles, interleave=True, extra_pool=(), limit=MAX_PER_SECTION):
     ordered = _interleave(grouped) if interleave else grouped
     final = [_public(a) for a in ordered][:limit]
     remember_urls(final)
-    return final
+    from .story import tag                       # lazy: story imports this module
+    return tag(final)
 
 
 CORPUS_LIMIT = 600
 # What the browser needs to search and open a story; the rest stays on the server.
 CORPUS_FIELDS = ("title", "description", "url", "source", "publishedAt", "urlToImage",
-                 "sources_count", "coverage", "compare", "lens", "first")
+                 "sources_count", "coverage", "compare", "lens", "first", "sid", "slug")
 
 
 def corpus():

@@ -1,14 +1,15 @@
 import json
+from datetime import datetime
 import logging
 import os
 import re
 import time
 from collections import defaultdict, deque
 
-from flask import Flask, jsonify, render_template, request, url_for
+from flask import Flask, jsonify, make_response, redirect, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from services import extract, features, follow, glossary, llm, news, og, quiz
+from services import extract, features, follow, glossary, llm, news, og, quiz, story
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -145,6 +146,8 @@ def home():
     if request.method == 'POST':  # legacy search form
         keyword = (request.form.get('keyword') or '').strip()[:200]
         return search_view(keyword, page, is_ajax)
+    if (request.args.get('q') or '').strip():      # a shareable search link (/?q=repo+rate)
+        return search_view(request.args['q'].strip()[:200], page, is_ajax)
 
     section = news.resolve(request.args.get('category', 'top'))
     articles, heading, demo = load_section(section)
@@ -399,6 +402,66 @@ def service_worker():
     resp = app.response_class(code, mimetype='application/javascript')
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Shareable story pages (services/story.py, services/story_image.py)
+# ---------------------------------------------------------------------------
+@app.template_filter('ist')
+def _ist(iso):
+    """'2026-12-13T01:46:46Z' -> '13 Dec, 7:16 am IST' (pages are read in India)."""
+    try:
+        dt = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(quiz.IST)
+    except (AttributeError, ValueError):
+        return ""
+    return f"{dt.day} {dt:%b}, {dt.hour % 12 or 12}:{dt:%M} {'am' if dt.hour < 12 else 'pm'} IST"
+
+
+@app.template_filter('safe_url')
+def _safe_url(url):
+    """Only web links in href/src: a feed can't slip in a javascript: URL."""
+    return url if isinstance(url, str) and re.match(r"^https?://", url, re.I) else "#"
+
+
+STORY_CACHE = "public, max-age=300, s-maxage=900, stale-while-revalidate=3600"
+STORY_IMAGE_CACHE = "public, max-age=3600, s-maxage=86400"
+
+
+@app.route('/story/<sid>')
+@app.route('/story/<sid>/<slug>')
+def story_page(sid, slug=""):
+    found = story.find(sid)
+    if found is None:
+        # Left the feeds: the slug's words may still find the same event today.
+        match = story.best_match(slug) if slug else None
+        if match is not None:
+            return redirect(story.path(match), code=302)
+        words = story.search_words(slug)
+        resp = make_response(render_template('story_missing.html', title="Story not found", words=words,
+                                             **_nav_context(None)), 404)
+        resp.headers["Cache-Control"] = "public, max-age=60"
+        resp.headers["X-Robots-Tag"] = "noindex"
+        return resp
+    data = story.view(found)
+    data["canonical"] = story.path(found)
+    data["image"] = f"{data['canonical'].rsplit('/', 1)[0]}/image.png?v={found.get('sources_count', 1)}"
+    initial = {"view": "story", "article": found}
+    resp = make_response(render_template('story.html', title=found["title"], initial=initial,
+                                         **data, **_nav_context(None)))
+    resp.headers["Cache-Control"] = STORY_CACHE
+    return resp
+
+
+@app.route('/story/<sid>/image.png')
+def story_image_png(sid):
+    found = story.find(sid)
+    if found is None:
+        return redirect(url_for('static', filename='img/og-image.png', v=ASSET_VERSION), code=302)
+    from services import story_image   # Pillow loads only for preview images
+    resp = make_response(story_image.render(found))
+    resp.headers["Content-Type"] = "image/png"
+    resp.headers["Cache-Control"] = STORY_IMAGE_CACHE
     return resp
 
 

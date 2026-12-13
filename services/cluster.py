@@ -158,6 +158,7 @@ def _summary(a):
         "url": a["url"],
         "urlToImage": a.get("urlToImage"),
         "publishedAt": a.get("publishedAt"),
+        **({"via": a["via"]} if a.get("via") else {}),
     }
 
 

@@ -74,6 +74,13 @@ def source_name(domain):
     return domain or "Web"
 
 
+def cached(keyword):
+    """Fresh cached results for `keyword`, or None."""
+    query = build_query(keyword)
+    hit = _cache.get(query) if query else None
+    return hit[1] if hit and time.time() - hit[0] < CACHE_TTL else None
+
+
 def build_query(keyword):
     """GDELT rejects very short terms; quote multi-word phrases of 2-4 words."""
     words = [w for w in re.findall(r"[\w'’-]+", keyword or "") if len(w) >= 3]
@@ -127,8 +134,15 @@ def parse(payload):
     return out
 
 
-def search(keyword, timeout=4.5):
-    """Articles for `keyword`, or [] if skipped (throttled), failed or empty."""
+BACKGROUND_TIMEOUT = 12.0  # GDELT is often slow; callers only wait as long as their own budget allows
+
+
+def search(keyword, timeout=BACKGROUND_TIMEOUT):
+    """Articles for `keyword`, or [] if skipped (throttled), failed or empty.
+
+    Usually run on a worker thread: the request waits only within its own
+    budget, and a late answer still lands in the cache for the next search.
+    """
     global _last_call
     query = build_query(keyword)
     if not query:
@@ -144,7 +158,7 @@ def search(keyword, timeout=4.5):
     started = time.monotonic()
     elapsed = lambda: int((time.monotonic() - started) * 1000)
     try:
-        resp = session.get(API, timeout=(2.0, timeout), params={
+        resp = session.get(API, timeout=(3.0, timeout), params={
             "query": query, "mode": "ArtList", "format": "json", "maxrecords": MAX_RECORDS,
             "timespan": TIMESPAN, "sort": "HybridRel",
         })

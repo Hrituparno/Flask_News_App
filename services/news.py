@@ -401,19 +401,28 @@ def _url_key(url):
     return re.sub(r"[?#].*$", "", (url or "").lower()).rstrip("/")
 
 
-def search(keyword, use_gdelt=True):
+def search_with_meta(keyword, use_gdelt=True):
     """Search the RSS feeds (usually cached) and, in parallel, the wider world via GDELT.
 
     Feed matches come first: they carry summaries and power Compare Coverage.
     GDELT adds stories from thousands of other outlets. Everything is merged,
     de-duplicated and clustered, so one event shows as one card with all its
     outlets.
+
+    Returns (results, world) where world is "ok", "pending" (GDELT still
+    running; its answer will be cached for the next search) or "off".
     """
     words = [w for w in re.findall(r"\w+", keyword.lower()) if len(w) > 1]
     if not words:
-        return []
+        return [], "off"
     deadline = Deadline(SEARCH_BUDGET)
-    world = _pool.submit(gdelt.search, keyword, 4.5) if use_gdelt else None
+    world_state, world_items, future = "off", [], None
+    if use_gdelt:
+        cached_world = gdelt.cached(keyword)
+        if cached_world is not None:
+            world_state, world_items = "ok", cached_world
+        else:
+            future = _pool.submit(gdelt.search, keyword)
 
     all_feeds = {url: (src, url) for _, feeds in SECTIONS.values() for src, url in feeds}
     pool = fetch_many(list(all_feeds.values()), budget=min(FETCH_BUDGET, max(0.5, deadline.left() - 1.0)))
@@ -427,14 +436,15 @@ def search(keyword, use_gdelt=True):
         hits = [a for a in pool if rank(a) > 0]
     hits.sort(key=lambda a: (rank(a), a["_ts"]), reverse=True)
 
-    extra = []
-    if world is not None:
+    if future is not None:
         try:
-            extra = world.result(timeout=max(0.1, deadline.left() - 0.2))
-        except Exception as exc:  # timeout or failure: feed results still stand
-            log.info("GDELT skipped for this request: %s", exc)
+            world_items = future.result(timeout=max(0.1, deadline.left() - 0.2))
+            world_state = "ok"
+        except Exception as exc:  # still running (it will fill the cache) or failed
+            log.info("GDELT not ready for this request: %s", type(exc).__name__)
+            world_state = "pending"
     seen = {_url_key(a["url"]) for a in hits} | {(a["source"]["name"], _key(a["title"])) for a in hits}
-    for a in extra:
+    for a in world_items:
         if _url_key(a["url"]) in seen or (a["source"]["name"], _key(a["title"])) in seen:
             continue
         a = dict(a)
@@ -442,4 +452,8 @@ def search(keyword, use_gdelt=True):
         hits.append(a)
 
     hit_urls = {a["url"] for a in hits}
-    return _finalize(hits, interleave=False, extra_pool=[a for a in pool if a["url"] not in hit_urls])
+    return _finalize(hits, interleave=False, extra_pool=[a for a in pool if a["url"] not in hit_urls]), world_state
+
+
+def search(keyword, use_gdelt=True):
+    return search_with_meta(keyword, use_gdelt)[0]

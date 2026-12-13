@@ -120,7 +120,7 @@ def feeds(monkeypatch):
 
 
 def test_search_merges_feed_and_world_results(feeds, monkeypatch):
-    monkeypatch.setattr(news.gdelt, "search", lambda kw, timeout=4.5: gdelt.parse(GDELT_PAYLOAD) + [
+    monkeypatch.setattr(news.gdelt, "search", lambda kw, timeout=12.0: gdelt.parse(GDELT_PAYLOAD) + [
         {**gdelt.parse(GDELT_PAYLOAD)[0], "url": "https://www.bbc.com/news/quake?at_medium=RSS", "source": {"name": "BBC News"}}])
     results = news.search("Noto")
     titles = [a["title"] for a in results]
@@ -131,7 +131,7 @@ def test_search_merges_feed_and_world_results(feeds, monkeypatch):
 
 
 def test_search_survives_slow_gdelt(feeds, monkeypatch):
-    def slow(kw, timeout=4.5):
+    def slow(kw, timeout=12.0):
         time.sleep(3)
         return gdelt.parse(GDELT_PAYLOAD)
     monkeypatch.setattr(news.gdelt, "search", slow)
@@ -142,7 +142,7 @@ def test_search_survives_slow_gdelt(feeds, monkeypatch):
 
 
 def test_search_endpoint_reports_outlets(feeds, monkeypatch):
-    monkeypatch.setattr(news.gdelt, "search", lambda kw, timeout=4.5: gdelt.parse(GDELT_PAYLOAD))
+    monkeypatch.setattr(news.gdelt, "search", lambda kw, timeout=12.0: gdelt.parse(GDELT_PAYLOAD))
     app_module.app.config["TESTING"] = True
     data = app_module.app.test_client().get("/api/search?q=Noto").get_json()
     assert "outlets" in data["note"] and "via GDELT" in data["note"]
@@ -163,3 +163,26 @@ def test_newsapi_is_gone():
     for path in ["app.py", "requirements.txt", ".env.example"]:
         assert "newsapi" not in (root / path).read_text().lower(), path
     assert not hasattr(app_module, "newsapi")
+
+
+def test_slow_gdelt_marks_partial_and_short_cache(feeds, monkeypatch):
+    def slow(kw, timeout=12.0):
+        time.sleep(2)
+        return []
+    monkeypatch.setattr(news.gdelt, "search", slow)
+    monkeypatch.setattr(news, "SEARCH_BUDGET", 1.0)
+    app_module.app.config["TESTING"] = True
+    r = app_module.app.test_client().get("/api/search?q=Noto")
+    data = r.get_json()
+    assert data["world"] == "pending" and "still loading" in data["note"]
+    assert "s-maxage=60" in r.headers["Cache-Control"]
+
+
+def test_cached_world_results_skip_the_wait(feeds, monkeypatch):
+    calls = []
+    monkeypatch.setattr(news.gdelt, "cached", lambda kw: gdelt.parse(GDELT_PAYLOAD))
+    monkeypatch.setattr(news.gdelt, "search", lambda kw, timeout=12.0: calls.append(kw) or [])
+    results, world = news.search_with_meta("Noto")
+    assert world == "ok" and not calls
+    assert "Reuters" in {c["source"]["name"] for a in results for c in a.get("coverage", [])} | {
+        a["source"]["name"] for a in results}

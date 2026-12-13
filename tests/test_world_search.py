@@ -239,3 +239,10 @@ def test_search_does_not_wait_long_for_gdelt(feeds, monkeypatch):
     started = time.monotonic()
     news.search_with_meta("Noto")
     assert time.monotonic() - started < news.GDELT_WAIT + 1.5
+
+
+def test_question_words_are_not_search_terms():
+    assert news.query_terms("What is happening with interest rates?") == ["interest", news._stem("rates")]
+    pool = [_story("RBI raises interest rates again", "Repo rate up 50 bps"), _story("Bihar floods", "")]
+    got = [a["title"] for a in news.match_stories(pool, "What is happening with interest rates?")]
+    assert got == ["RBI raises interest rates again"]

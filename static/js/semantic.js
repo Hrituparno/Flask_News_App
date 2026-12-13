@@ -22,7 +22,7 @@
   const LIB_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0';
   const MODEL = 'onnx-community/all-MiniLM-L6-v2-ONNX';   // the model in Transformers.js 4.x's own examples
   const MODEL_MB = 23;
-  const BATCH = 16;
+  const BATCH = 32;
 
   let extractorPromise = null;
   let corpusPromise = null;     // {stories, vecs}
@@ -200,12 +200,21 @@
       </div>` : '';
     box.innerHTML = `${answerHtml}
       <div class="sem-subhead">${ranked.length} related ${ranked.length === 1 ? 'story' : 'stories'}</div>
-      <ol class="sem-list">${ranked.map(({ story, score }) => `<li data-url="${esc(story.url)}" tabindex="0">
+      ${listHtml(ranked)}
+      <p class="ai-meta mb-0">Searched ${total} stories by meaning in ${ms} ms, on your device. Nothing was sent to an AI service.</p>`;
+    wireList(ranked);
+  }
+
+  function listHtml(ranked) {
+    return `<ol class="sem-list">${ranked.map(({ story, score }) => `<li data-url="${esc(story.url)}" tabindex="0">
         <div class="sem-title">${esc(story.title)}</div>
         <div class="sem-meta">${esc(story.source?.name || '')}${story.sources_count > 1 ? ` + ${story.sources_count - 1} more` : ''}
-          · ${esc(timeAgo(story.publishedAt))} <span class="sem-score ${matchClass(score)}" title="Similarity in meaning: ${score.toFixed(2)}">${matchLabel(score)}</span></div>
-      </li>`).join('')}</ol>
-      <p class="ai-meta mb-0">Searched ${total} stories by meaning in ${ms} ms, on your device. Nothing was sent to an AI service.</p>`;
+          · ${esc(timeAgo(story.publishedAt))}${score === null ? '' : ` <span class="sem-score ${matchClass(score)}" title="Similarity in meaning: ${score.toFixed(2)}">${matchLabel(score)}</span>`}</div>
+      </li>`).join('')}</ol>`;
+  }
+
+  function wireList(ranked) {
+    const box = $('semResults');
     const byUrl = new Map(ranked.map(({ story }) => [story.url, story]));
     box.querySelectorAll('[data-url]').forEach((el) => {
       const open = () => {
@@ -219,14 +228,33 @@
     });
   }
 
+  // While the model loads (first use only), show keyword matches straight
+  // away, so the reader isn't staring at a progress bar; they're replaced by
+  // meaning-based results as soon as the model is ready.
+  async function quickResults(query, isCurrent) {
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      if (!isCurrent() || !data.articles?.length) return;
+      const ranked = data.articles.slice(0, 8).map((story) => ({ story, score: null }));
+      $('semResults').innerHTML = `<div class="sem-subhead">Quick results (matching words)</div>${listHtml(ranked)}
+        <p class="ai-meta mb-0">Upgrading to search by meaning as soon as the on-device AI is ready…</p>`;
+      wireList(ranked);
+    } catch { /* quick results are a bonus */ }
+  }
+
   let busy = false;
+  let runId = 0;
   async function submit(query) {
     query = (query || '').trim();
     if (!query || busy) return;
     busy = true;
+    const id = ++runId;
     $('semGo').disabled = true;
     $('semResults').innerHTML = '';
-    setStatus(extractorPromise ? 'Searching by meaning…' : 'Loading the on-device AI…', null);
+    const ready = !!corpusPromise && !!extractorPromise;
+    setStatus(ready ? 'Searching by meaning…' : 'Loading the on-device AI…', null);
+    if (!ready) quickResults(query, () => id === runId && busy);
     try {
       const result = await run(query, progress);
       setStatus('');
@@ -247,9 +275,17 @@
     }
   }
 
+  // Start downloading the model and reading the stories while the reader is
+  // still typing. Skipped when the browser asks to save data.
+  function warm() {
+    if (navigator.connection?.saveData || navigator.onLine === false) return;
+    loadCorpus(progress).then(() => { if (!busy) setStatus(''); }).catch(() => { /* shown on submit */ });
+  }
+
   function openPanel(prefill = '') {
     const modal = $('semanticModal');
     if (!modal) return;
+    if (!prefill) warm();
     $('semQuery').value = prefill;
     bootstrap.Modal.getOrCreateInstance(modal).show();
     setTimeout(() => $('semQuery').focus(), 300);

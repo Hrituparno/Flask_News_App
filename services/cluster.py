@@ -73,18 +73,34 @@ def _stem(word):
 
 STOPWORDS |= {_stem(w) for w in list(STOPWORDS)}
 
+# Headline synonyms that would otherwise hide a match (after stemming).
+SYNONYMS = {"quak": "earthquak", "truc": "ceasefir", "poll": "election"}
+
+RARE_NAME_MAX_DF = 3   # a name in <= 3 of today's stories is distinctive (Vandalur), not ubiquitous (Trump)
+
 
 def signature(title, description=""):
     terms = frozenset(
-        s for s in (_stem(w) for w in _WORD.findall(title or ""))
+        SYNONYMS.get(s, s) for s in (_stem(w) for w in _WORD.findall(title or ""))
         if len(s) > 2 and s not in STOPWORDS
     )
     text = f"{title or ''}. {description or ''}"
-    entities = set()
+    # Words that open a headline or sentence are capitalised whatever they are
+    # ("Earthquake strikes…"), so they only count as names if they also appear
+    # capitalised mid-sentence somewhere in the text.
+    mid_caps = {m.group(0) for m in _ENTITY.finditer(text)
+                if m.start() > 0 and not re.search(r"(^|[.!?:]\s+|[\"“‘(]\s*)$", text[:m.start()])}
+    entities, names = set(), set()
     for m in _ENTITY.finditer(text):
         tok = m.group(0)
         if tok in NON_ENTITIES:
             continue
+        sentence_start = m.start() == 0 or re.search(r"([.!?:]\s+|[\"“‘(]\s*)$", text[:m.start()])
+        is_name = not tok[0].isdigit() and (tok.isupper() or not sentence_start or tok in mid_caps)
+        if is_name:
+            names.add(_stem(tok))
+            if "-" in tok:
+                names.update(_stem(p) for p in tok.split("-") if len(p) > 1 and p[0].isupper())
         if tok[0].isdigit():
             digits = tok.replace(",", "").rstrip(".").lower()
             # Years and tiny numbers say little about *which* event it is.
@@ -95,27 +111,40 @@ def signature(title, description=""):
             entities.add(_stem(tok))
             if "-" in tok:  # "Israel-Hamas" should also match "Israel" and "Hamas"
                 entities.update(_stem(part) for part in tok.split("-") if len(part) > 1 and part[0].isupper())
-    return terms, frozenset(entities)
+    return terms, frozenset(entities), frozenset(names)
 
 
-def similar(a, b):
-    """True if two signed articles report the same event."""
+def similar(a, b, rare_names=None):
+    """True if two signed articles report the same event.
+
+    `rare_names`: names that appear in only a few of today's stories. One of
+    those plus a shared event word is strong evidence (IDF-style weighting).
+    """
     if a["source"]["name"] == b["source"]["name"]:
         return False
     if a.get("_ts") and b.get("_ts") and abs(a["_ts"] - b["_ts"]) > MAX_GAP_SECONDS:
         return False
-    ta, ea = a["_sig"]
-    tb, eb = b["_sig"]
+    ta, ea, na = a["_sig"]
+    tb, eb, nb = b["_sig"]
     shared_t = len(ta & tb)
     if not shared_t:
         return False
     shared_e = len(ea & eb)
     overlap = shared_t / max(1, min(len(ta), len(tb)))
+    # Prominent names (Rahul Gandhi, Trump) appear in many unrelated stories, so
+    # name overlap alone isn't enough: the headlines must also share an *event*
+    # word (ceasefire, tiger, budget) or a specific figure/model (7.1, 18e).
+    event_terms = (ta & tb) - (na | nb)
+    shared_figures = {e for e in ea & eb if e[0].isdigit()}
+    if not event_terms and not shared_figures:
+        return shared_e >= 4   # names only: needs a dense overlap (RSF, El Fasher, Darfur…)
+    if rare_names and shared_t >= 2 and (na & nb & rare_names):
+        return True            # "Vandalur" + "tiger"
     return (shared_t >= 3 and overlap >= 0.45) or (shared_t >= 2 and shared_e >= 2) or (shared_e >= 3)
 
 
 def ensure_signature(article):
-    if "_sig" not in article:
+    if len(article.get("_sig") or ()) != 3:   # also upgrades older 2-part signatures
         article["_sig"] = signature(article.get("title"), article.get("description"))
     return article
 
@@ -148,11 +177,19 @@ def cluster(articles, extra_pool=()):
     dicts: the primary story plus `coverage` (other outlets) and
     `sources_count`.
     """
+    for a in list(articles) + list(extra_pool):
+        ensure_signature(a)
+    # How many of today's stories mention each name: rare names are strong evidence.
+    df = {}
+    for a in list(articles) + list(extra_pool):
+        for name in a["_sig"][2]:
+            df[name] = df.get(name, 0) + 1
+    rare = {n for n, k in df.items() if k <= RARE_NAME_MAX_DF}
+
     clusters = []  # each: {"seed": article, "members": [..], "sources": set()}
     for a in articles:
-        ensure_signature(a)
         for c in clusters:
-            if a["source"]["name"] not in c["sources"] and similar(c["seed"], a):
+            if a["source"]["name"] not in c["sources"] and similar(c["seed"], a, rare):
                 c["members"].append(a)
                 c["sources"].add(a["source"]["name"])
                 break
@@ -164,9 +201,8 @@ def cluster(articles, extra_pool=()):
         for b in extra_pool:
             if b["url"] in seen_urls:
                 continue
-            ensure_signature(b)
             for c in clusters:
-                if b["source"]["name"] not in c["sources"] and similar(c["seed"], b):
+                if b["source"]["name"] not in c["sources"] and similar(c["seed"], b, rare):
                     c["members"].append(b)
                     c["sources"].add(b["source"]["name"])
                     seen_urls.add(b["url"])

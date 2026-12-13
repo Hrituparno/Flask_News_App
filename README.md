@@ -13,6 +13,8 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | 📴 **Offline reading list** | 🔖 Save stories with their full text and 360° analysis to your browser. The Saved tab opens without a connection (service worker), and Commute Mode can read whole saved articles aloud. | 0 AI calls (one CDN-cached text fetch per story) |
 | 💬 **Ask the Article** | Chat about a story ("Explain like I'm 12"). Answers are based on the full article text. | 1 AI call per question |
 
+> **Engineering deep-dive:** see [ARCHITECTURE.md](ARCHITECTURE.md) for the design decisions, trade-offs and numbers.
+
 ## Free keys
 
 | Key | Needed? | Get it |

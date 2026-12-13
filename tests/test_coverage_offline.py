@@ -45,6 +45,18 @@ PAIRS = [
     ("DW", "EU fines Google over adtech practices", "", "The Guardian", "EU fines Meta over data transfers", "", False),
     ("NPR", "Police arrest suspect in Minneapolis shooting", "", "BBC News", "Police arrest suspect after Sydney stabbing", "", False),
     ("BBC News", "India election: Modi's BJP wins third term", "", "Al Jazeera", "Pakistan election: Sharif's party claims victory", "", False),
+    # live India feed, 13 Dec 2026: same famous names, different events
+    ("Times of India", "Rahul Gandhi arrives in Jaipur for Congress camp, holds roadshow from airport to Jawahar Circle",
+     "Rahul Gandhi held a roadshow in Jaipur before attending the Congress camp for party secretaries.",
+     "Hindustan Times", "'Typical of Congress mind': Nirmala Sitharaman hits back at Rahul Gandhi over Tata Sons listing",
+     "She said the Tata Sons succession dispute should be resolved internally.", False),
+    ("Times of India", "Rahul Gandhi arrives in Jaipur for Congress camp, holds roadshow from airport to Jawahar Circle",
+     "Rahul Gandhi held a roadshow in Jaipur before attending the Congress camp for party secretaries.",
+     "The Indian Express", "Congress's Jinnah faux pas gives Amit Shah ammo to target Rahul: 'Your leaders still thank him'", "", False),
+    # live India feed: same event, different wording
+    ("The Hindu", "Modi, Carney announce India-Canada trade deal and a new era in ties",
+     "Commerce Minister Piyush Goyal said the agreement will be operational within four to five months.",
+     "The Indian Express", "$48-Billion trade, jobs, task force on terrorism: India-Canada seal mega deal as Modi meets Carney", "", True),
 ]
 
 
@@ -59,6 +71,32 @@ def test_hyphenated_names_match_their_parts():
     b = art("The Guardian", "Gaza truce brokered by Qatar raises hopes of hostage releases",
             "Families wait as the Israel-Hamas ceasefire deal is finalised.")
     assert {"israel", "hama"} <= set(b["_sig"][1])
+    assert similar(a, b)
+
+
+def test_rare_shared_name_plus_event_word_clusters():
+    """'Vandalur' is in few stories, so Vandalur + tiger is enough; a ubiquitous name isn't."""
+    tiger_a = art("The Hindu", "Vandalur tiger captured alive after massive 8-day search | Timeline",
+                  "A 12-year-old male tiger that escaped from Arignar Anna Zoological Park in Vandalur was recaptured.")
+    tiger_b = art("The Indian Express", "Escaped Vandalur Zoo tiger safely recaptured, Tamil Nadu minister announces")
+    assert not similar(tiger_a, tiger_b)                     # without corpus stats: not enough evidence
+    assert similar(tiger_a, tiger_b, rare_names={"vandalur"})  # rare name + "tiger": same event
+    out = cluster.cluster([tiger_a, tiger_b])
+    assert len(out) == 1 and out[0]["sources_count"] == 2
+
+    # The same shape with a name that's in many stories must not merge.
+    topics = ["vaccine rollout", "stadium opening", "space launch", "border wall", "chip exports", "film festival"]
+    noise = [art(f"Outlet {i}", f"In {t} remarks, Trump praises team", "Trump spoke briefly.") for i, t in enumerate(topics)]
+    tariffs_a = art("BBC News", "Trump tariffs on China take effect", "Trump said the duties start today.")
+    tariffs_b = art("NPR", "Trump threatens tariffs on Canada over dairy", "Trump said Canada must act.")
+    out = cluster.cluster([tariffs_a, tariffs_b] + noise)
+    tariff_cards = [a for a in out if "tariffs" in a["title"]]
+    assert len(tariff_cards) == 2 and all(a["sources_count"] == 1 for a in tariff_cards)
+
+
+def test_synonyms_bridge_headline_wording():
+    a = art("BBC News", "Earthquake of magnitude 7.1 strikes Japan's Noto peninsula", "Tsunami warnings issued for Ishikawa.")
+    b = art("Reuters", "Japan lifts tsunami warning after strong quake hits Noto")
     assert similar(a, b)
 
 

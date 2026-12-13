@@ -1,0 +1,88 @@
+"""Coverage lens: who covered a story, Indian or international outlets, and
+who reported it first. Computed per story group from the feeds alone, no AI.
+
+  lens   {"india": [...outlets], "world": [...outlets], "kind": "india"|"world"|"both",
+          "blindspot": "india"|"world" (only for one-sided stories, see below)}
+  first  {"source", "origin", "publishedAt", "next", "lead_minutes"}
+
+A *blindspot* is a story only one side covered, and it is only claimed where
+the other side had a real chance to report it:
+
+  india  2+ Indian outlets and no international one. International feeds
+         include BBC's India section, so they could have picked it up.
+  world  2+ international outlets, the story is about India, and no Indian
+         outlet has it. Only India stories count: our Indian feeds are
+         national-news feeds, so a Gaza story missing from them says nothing.
+
+"Reported first" uses each outlet's own feed timestamp. Items without one
+(which borrow the feed's last-updated time) are left out, and a lead under
+10 minutes is called a tie: feeds refresh on different clocks.
+"""
+import re
+
+INDIAN = frozenset({
+    "The Hindu", "The Indian Express", "Hindustan Times", "Times of India",
+    "Mint", "The Economic Times", "BusinessLine",
+})
+INTERNATIONAL = frozenset({"BBC News", "BBC Sport", "Al Jazeera", "DW", "NPR", "The Guardian"})
+
+MIN_LEAD_SECONDS = 10 * 60
+
+# Words that make a story about India: the country, its big cities and states,
+# and institutions that only appear in Indian news.
+_INDIA_WORDS = """
+India|Indian|Indians|Delhi|Mumbai|Bengaluru|Bangalore|Kolkata|Chennai|Hyderabad|Pune|Ahmedabad
+|Lucknow|Jaipur|Kashmir|Punjab|Kerala|Tamil Nadu|Karnataka|Maharashtra|Gujarat|Bihar|Uttar Pradesh
+|West Bengal|Assam|Manipur|Odisha|Telangana|Andhra Pradesh|Rajasthan|Madhya Pradesh|Haryana|Goa
+|Modi|BJP|Lok Sabha|Rajya Sabha|RBI|Sebi|ISRO|Sensex|Nifty|rupee
+"""
+_INDIA = re.compile(r"\b(?:" + "".join(_INDIA_WORDS.split("\n")).replace(" ", r"\s+") + r")\b", re.I)
+
+
+def origin(source_name):
+    if source_name in INDIAN:
+        return "india"
+    if source_name in INTERNATIONAL:
+        return "world"
+    return None   # e.g. a GDELT result from an outlet we don't tag
+
+
+def about_india(members):
+    return any(_INDIA.search(f"{m.get('title') or ''} {m.get('description') or ''}") for m in members)
+
+
+def lens(members):
+    india = sorted({m["source"]["name"] for m in members if origin(m["source"]["name"]) == "india"})
+    world = sorted({m["source"]["name"] for m in members if origin(m["source"]["name"]) == "world"})
+    if not india and not world:
+        return None
+    kind = "both" if india and world else ("india" if india else "world")
+    out = {"india": india, "world": world, "kind": kind}
+    if kind == "india" and len(india) >= 2:
+        out["blindspot"] = "india"
+    elif kind == "world" and len(world) >= 2 and about_india(members):
+        out["blindspot"] = "world"
+    return out
+
+
+def first(members):
+    earliest = {}   # outlet -> its earliest dated report in this group
+    for m in members:
+        if not m.get("_ts") or m.get("_ts_feed"):
+            continue
+        name = m["source"]["name"]
+        if name not in earliest or m["_ts"] < earliest[name]["_ts"]:
+            earliest[name] = m
+    if len(earliest) < 2:
+        return None
+    a, b = sorted(earliest.values(), key=lambda m: m["_ts"])[:2]
+    lead = b["_ts"] - a["_ts"]
+    if lead < MIN_LEAD_SECONDS:
+        return None
+    return {
+        "source": a["source"]["name"],
+        "origin": origin(a["source"]["name"]),
+        "publishedAt": a.get("publishedAt"),
+        "next": b["source"]["name"],
+        "lead_minutes": lead // 60,
+    }

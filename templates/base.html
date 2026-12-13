@@ -75,7 +75,8 @@
       <div class="category-nav">
         {% for key, label in topics %}
         <a href="{{ url_for('home', category=key) }}" data-category="{{ key }}"
-          class="category-link {{ 'active' if current_category == key }}">{{ label }}</a>
+          class="category-link {{ 'lens-link' if key == 'blindspots' }} {{ 'active' if current_category == key }}"
+          {% if key == 'blindspots' %}title="Stories only Indian outlets, or only international outlets, covered"{% endif %}>{{ '🔦 ' if key == 'blindspots' }}{{ label }}</a>
         {% endfor %}
         <span class="category-divider" aria-hidden="true">🌍</span>
         {% for key, label in regions %}

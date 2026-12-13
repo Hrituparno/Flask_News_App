@@ -64,6 +64,33 @@
     </div>`;
   }
 
+  // ---- coverage lens: Indian vs international outlets, who reported first (services/lens.py)
+  const fmtLead = (min) => {
+    if (min < 60) return `${min} min`;
+    const h = Math.floor(min / 60); const m = min % 60;
+    return h >= 6 || m < 5 ? `${h} h` : `${h} h ${m} min`;
+  };
+
+  function lensHtml(lens, first) {
+    if (!lens && !first) return '';
+    const names = (list) => (list?.length ? list.map((n) => `<span>${esc(n)}</span>`).join('') : '<em>none</em>');
+    const verdict = {
+      india: 'Only Indian outlets covered this. International outlets, including BBC News\'s India desk, haven\'t reported it.',
+      world: 'Only international outlets covered this India story. None of the Indian outlets we follow have reported it.',
+    }[lens?.blindspot] || (lens?.kind === 'both' ? 'Covered in India and abroad.' : '');
+    return `<div class="lens-box">
+      <div class="coverage-subhead">🔦 Coverage lens</div>
+      ${lens ? `<div class="lens-groups">
+        <div class="lens-group"><span class="lens-label">Indian outlets</span>${names(lens.india)}</div>
+        <div class="lens-group"><span class="lens-label">International</span>${names(lens.world)}</div>
+      </div>` : ''}
+      ${verdict ? `<p class="lens-verdict ${lens?.blindspot ? 'is-blindspot' : ''}">${esc(verdict)}</p>` : ''}
+      ${first ? `<p class="lens-first">⏱️ Reported first by <strong>${esc(first.source)}</strong>,
+        ${esc(fmtLead(first.lead_minutes))} before ${esc(first.next)}.</p>` : ''}
+      <p class="ai-meta mb-0">From each outlet's own feed and timestamps, no AI.</p>
+    </div>`;
+  }
+
   function render(article) {
     const box = document.getElementById('coverageSection');
     if (!box) return;
@@ -82,6 +109,7 @@
         <span class="coverage-kicker">🗞️ Compare coverage · ${versions.length} outlets</span>
         ${shared.length ? `<span class="coverage-common">All mention: ${shared.map((w) => `<span>${esc(w)}</span>`).join('')}</span>` : ''}
       </div>
+      ${lensHtml(article.lens, article.first)}
       ${numbersHtml(article.compare?.numbers)}
       ${wordChoiceHtml(article.compare?.word_choice)}
       <div class="coverage-grid">
@@ -113,6 +141,8 @@
         })),
         sources_count: article.sources_count,
         compare: article.compare,
+        lens: article.lens,
+        first: article.first,
       }, { focus: 'coverage' });
     }));
   }

@@ -21,6 +21,7 @@ into A's cluster. Each cluster keeps at most one article per source.
 import re
 
 from .compare import compare
+from . import lens as coverage_lens
 
 MAX_GAP_SECONDS = 48 * 3600
 
@@ -228,5 +229,11 @@ def cluster(articles, extra_pool=()):
             found = compare([primary] + others)   # numbers check + word choice, no AI
             if found:
                 item["compare"] = found
+        spread = coverage_lens.lens(c["members"])   # Indian vs international outlets
+        if spread:
+            item["lens"] = spread
+        lead = coverage_lens.first(c["members"])
+        if lead:
+            item["first"] = lead
         out.append(item)
     return out

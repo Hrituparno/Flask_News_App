@@ -27,7 +27,10 @@ STORIES = {
                   "The bus carrying 40 people fell near Shimla, police said."),
                  ("Serbia blast kills 11 and injures more than 1,700", "A factory explosion near Belgrade.")],
     "The Hindu": [("Himachal bus accident: 14 pilgrims killed near Shimla",
-                   "The bus carrying 40 pilgrims fell into a gorge; 25 people were injured.")],
+                   "The bus carrying 40 pilgrims fell into a gorge; 25 people were injured."),
+                  ("Tiger dies at Vandalur zoo in Chennai", "The Vandalur zoo tiger was 14 years old.")],
+    # Only Indian outlets carry this one: a blindspot (and The Hindu had it an hour earlier)
+    "Times of India": [("Vandalur zoo tiger dies of old age", "A tiger at Vandalur zoo near Chennai died.")],
     "Al Jazeera": [("Eleven dead and 1,770 injured after Serbian factory blast",
                     "At least 1,300 were injured, officials said.")],
 }

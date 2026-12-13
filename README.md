@@ -12,6 +12,7 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | 🌱 **Constructive filter + Global Mood** | One switch hides doomscroll stories and lifts breakthroughs, science and solutions. A gauge shows the feed's mood. | 0 (keyword scoring) |
 | 🎧 **Commute audio** | A hands-free playlist read by your device's own voice, using AI summaries where they exist | 0 (Web Speech API) |
 | 🗞️ **Compare Coverage** | Stories several outlets are covering are grouped into one card with a *Covered by N sources* pill. Open it to see each outlet's headline side by side, with the words only that outlet chose highlighted. | 0 (keyword + name overlap) |
+| 🔦 **Blindspots: India vs the world** | Every story group shows which **Indian** and **international** outlets covered it and **who reported first**. The Blindspots page lists one-sided stories: ones only Indian outlets carry, and India stories only international outlets carry. | 0 (publisher tags + feed timestamps) |
 | 🔢 **Numbers check** | When outlets cover the same event, their figures are compared: deaths, injured, missing, arrests, evacuations, quake magnitude. Cards flag *Figures vary* or *Figures conflict*, and the panel shows each outlet's number, newest first. **Word choice** shows contested terms each outlet picked ("militants" / "fighters" / "gunmen"). | 0 (rules, deliberately no AI: models invent numbers) |
 | ✨ **Ask today's news** | Search by meaning: "job cuts" finds "redundancies". Questions also get key lines quoted from different outlets. The AI model runs **in your browser**: it's downloaded once (~23 MB) and nothing is sent to an AI service. | 0 (Transformers.js, on-device) |
 | 🔔 **Follow a story** | Follow any story to see new reports and changed figures since you last looked ("Deaths: 11 → 14 · The Indian Express"). No account: the list stays in your browser. | 0 (stateless check against cached feeds) |
@@ -84,6 +85,7 @@ Check a deployed site against today's real news with `python scripts/smoke_check
 app.py                  Routes, CDN cache headers, rate limit
 services/news.py        RSS engine: parallel fetch, 15-min cache, dedupe, source rotation, search
 services/cluster.py     Compare Coverage clustering (signatures, star clustering, no AI)
+services/lens.py        Coverage lens: Indian vs international outlets, blindspots, reported first
 services/compare.py     Numbers check + word choice across outlets (rules, no AI)
 services/follow.py      Follow a story: new reports and changed figures (stateless)
 services/mood.py        Constructive / heavy keyword scoring + Global Mood index

@@ -102,7 +102,7 @@ def _with_mood(articles):
 
 def load_section(section):
     data = news.get_section(section)
-    if data["articles"]:
+    if data["articles"] or section == news.BLINDSPOTS:   # no blindspots today is an answer, not an outage
         return data["articles"], data["label"], False
     return _with_mood([dict(a) for a in DEMO_ARTICLES]), "Top Stories (Demo Mode)", True
 
@@ -125,7 +125,9 @@ def _int(value, default=1):
 
 def _nav_context(current):
     return {
-        "topics": [(k, news.SECTIONS[k][0]) for k in news.TOPICS],
+        "topics": [(k, news.SECTIONS[k][0]) for k in news.TOPICS[:1]]
+        + [(news.BLINDSPOTS, news.BLINDSPOTS_LABEL)]
+        + [(k, news.SECTIONS[k][0]) for k in news.TOPICS[1:]],
         "regions": [(k, news.SECTIONS[k][0]) for k in news.REGIONS],
         "current_category": current,
         "ai_enabled": llm.is_configured(),
@@ -149,6 +151,8 @@ def home():
     items, has_more = _page(articles, page)
     payload = {"articles": items, "heading": heading, "has_more": has_more,
                "mood": summarize_mood(articles), "section": section, "demo": demo}
+    if section == news.BLINDSPOTS:
+        payload["note"] = news.BLINDSPOTS_NOTE
 
     if is_ajax:
         resp = jsonify(payload)

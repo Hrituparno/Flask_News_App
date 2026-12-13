@@ -56,6 +56,10 @@ SECTIONS = {
         ("BBC News", f"{BBC}/business/rss.xml"),
         ("DW", "https://rss.dw.com/rdf/rss-en-bus"),
         ("The Guardian", f"{GUARDIAN}/business/rss"),
+        # Indian economy and banking (RBI, markets, budget)
+        ("Mint", "https://www.livemint.com/rss/economy"),
+        ("The Economic Times", "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms"),
+        ("Business Standard", "https://www.business-standard.com/rss/economy-102.rss"),
     ]),
     "technology": ("Technology", [
         ("BBC News", f"{BBC}/technology/rss.xml"),
@@ -243,6 +247,22 @@ def _published(entry, feed_ts=0):
     return None, 0
 
 
+def _description(entry):
+    """The item's summary, from the first field that has real text.
+
+    Some Indian publishers leave <description> empty or put only a photo in
+    it, with the text in <content:encoded> or <media:description>.
+    """
+    candidates = [entry.get("summary"), entry.get("description")]
+    candidates += [c.get("value") for c in entry.get("content") or [] if isinstance(c, dict)]
+    candidates.append(entry.get("media_description"))
+    for raw in candidates:
+        text = _clean(raw)
+        if len(text) >= 20:
+            return text
+    return _clean(next((c for c in candidates if c), ""))
+
+
 def parse_feed(raw, source):
     parsed = feedparser.parse(raw)
     channel = parsed.get("feed", {})
@@ -255,7 +275,7 @@ def parse_feed(raw, source):
         if not title or not link.startswith(("https://", "http://")):
             continue
         published, ts = _published(e, feed_ts)
-        desc = _clean(e.get("summary") or e.get("description"))
+        desc = _description(e)
         out.append({
             "source": {"name": source},
             "title": title,
@@ -343,7 +363,8 @@ def _cached_pool():
 # Publishers whose article pages /api/article may fetch. Keeps the reader
 # endpoint from becoming an open proxy for arbitrary URLs.
 PUBLISHER_DOMAINS = ("bbc.co.uk", "bbc.com", "aljazeera.com", "dw.com", "npr.org", "theguardian.com",
-                     "thehindu.com", "indianexpress.com", "hindustantimes.com", "indiatimes.com")
+                     "thehindu.com", "indianexpress.com", "hindustantimes.com", "indiatimes.com",
+                     "livemint.com", "business-standard.com")
 
 
 def remember_urls(articles):

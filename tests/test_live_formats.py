@@ -282,3 +282,25 @@ def test_missing_summary_keeps_ai_analysis(groq_only, client, monkeypatch):
     monkeypatch.setattr(llm, "_post", lambda *a, **k: ok(json.dumps({"clickbait": "High", "tone": "Mixed"})))
     data = client.post("/api/analyze", json={"article": ARTICLE}).get_json()
     assert data["mode"] == "ai" and data["clickbait"] == "High" and data["summary"]
+
+
+def test_summary_falls_back_to_content_encoded():
+    from services import news
+    raw = b"""<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+<item><title>RBI keeps repo rate unchanged at 5.5%</title><link>https://www.livemint.com/economy/rbi</link>
+<description><![CDATA[<img src="https://img.example/rbi.jpg" />]]></description>
+<content:encoded><![CDATA[<p>The Reserve Bank of India held its key lending rate steady on Friday.</p>]]></content:encoded>
+</item></channel></rss>"""
+    item = news.parse_feed(raw, "Mint")[0]
+    assert item["description"] == "The Reserve Bank of India held its key lending rate steady on Friday."
+
+
+def test_summary_uses_media_description():
+    from services import news
+    raw = b"""<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
+<item><title>Sensex climbs 600 points</title><link>https://economictimes.indiatimes.com/markets/x.cms</link>
+<description></description>
+<media:description>Benchmark indices rallied as banking stocks gained on rate-cut hopes.</media:description>
+</item></channel></rss>"""
+    item = news.parse_feed(raw, "The Economic Times")[0]
+    assert item["description"].startswith("Benchmark indices rallied")

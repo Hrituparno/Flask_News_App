@@ -46,7 +46,7 @@ METRIC_WORDS = [
     ("arrested", {"detention", "detained", "detains"}, ("arrest",)),
     ("evacuated", set(), ("evacuat",)),
     ("displaced", {"homeless"}, ("displac",)),
-    ("rescued", set(), ("rescu",)),
+    ("rescued", {"rescued"}, ()),          # not "rescuers": "Rescuers recovered three bodies" is no rescue count
     ("hostages", set(), ("hostage",)),
     ("magnitude", {"magnitude"}, ()),
 ]
@@ -159,7 +159,7 @@ def _range(value, qual):
     return value, value
 
 
-def _display(value, qual, metric):
+def display(value, qual, metric):
     if metric == "magnitude":
         num = f"{value:.1f}"
     elif value >= 1e7 and value % 1e6 == 0:
@@ -206,7 +206,7 @@ def numbers_check(versions):
             "metric": metric,
             "label": METRIC_LABELS[metric],
             "status": status,
-            "reports": [{"source": src, "figure": _display(v, q, metric), "value": v, "qualifier": q,
+            "reports": [{"source": src, "figure": display(v, q, metric), "value": v, "qualifier": q,
                          "publishedAt": pub or None} for src, (v, q, pub) in rows],
         })
         if rank[status] > rank[worst]:

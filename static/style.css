@@ -1189,3 +1189,37 @@ body.is-offline .navbar { box-shadow: inset 0 -3px 0 #f59e0b; }
 .sem-empty { opacity: 0.8; }
 .sem-offer { margin-top: 0.5rem; }
 .dark-mode .sem-answer { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.08); }
+
+/* ---- Follow a story ---- */
+.btn-follow { position: relative; }
+.follow-count {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 18px;
+}
+#modalFollowBtn.active { background: rgba(99, 102, 241, 0.16); color: var(--primary); }
+.dark-mode #modalFollowBtn.active { color: #c7d2fe; }
+.follow-item { padding: 0.85rem 0.95rem; border-radius: 1rem; margin-bottom: 0.75rem;
+  background: rgba(99, 102, 241, 0.05); border: 1px solid rgba(99, 102, 241, 0.12); }
+.dark-mode .follow-item { background: rgba(255, 255, 255, 0.03); border-color: rgba(255, 255, 255, 0.07); }
+.follow-head { display: flex; justify-content: space-between; gap: 0.75rem; align-items: flex-start; }
+.follow-title { font-weight: 700; }
+.follow-meta { font-size: 0.75rem; opacity: 0.75; }
+.follow-status.is-new { color: var(--accent); font-weight: 700; }
+.follow-actions { display: flex; gap: 0.25rem; flex-shrink: 0; }
+.follow-changes, .follow-news { list-style: none; padding: 0; margin: 0.6rem 0 0; }
+.follow-change { font-size: 0.85rem; padding: 0.3rem 0.6rem; border-radius: 0.6rem; background: rgba(245, 158, 11, 0.12); margin-bottom: 0.3rem; }
+.follow-change span { opacity: 0.7; font-size: 0.75rem; }
+.follow-new { font-size: 0.85rem; padding: 0.4rem 0.6rem; border-radius: 0.6rem; cursor: pointer; transition: var(--t-fast); }
+.follow-new:hover, .follow-new:focus-visible { background: rgba(99, 102, 241, 0.08); outline: none; }
+.follow-src { font-weight: 700; color: var(--primary); }
+.dark-mode .follow-src { color: #c7d2fe; }
+.follow-time { font-size: 0.7rem; opacity: 0.6; margin-left: 0.25rem; }
+@media (max-width: 576px) { .follow-head { flex-direction: column; } }
+/* Phones: the navbar's controls share one row; let search take what's left
+   instead of a fixed width, and slim the icon buttons. */
+@media (max-width: 576px) {
+  .navbar .container > .d-flex { flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+  .navbar #search-form { flex: 1 1 auto; min-width: 0; }
+  .navbar .search-input { width: 100%; min-width: 4.5rem; padding-left: 0.9rem !important; }
+  .navbar .btn-premium { padding: 0.5rem 0.7rem; }
+}

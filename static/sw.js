@@ -6,7 +6,10 @@
  * - API calls and images are never cached here; saved stories carry their own
  *   text in LocalStorage, and missing images fall back to gradient placeholders.
  */
-const VERSION = 'nfx-v1';
+// Bump on every release that changes app files: activate() then deletes the
+// old cache, so returning readers don't get last release's JS/CSS with this
+// release's HTML (stale-while-revalidate would otherwise serve the old copy once).
+const VERSION = 'nfx-v2';
 const SHELL = [
   '/bookmarks',
   '/static/style.css',
@@ -16,6 +19,9 @@ const SHELL = [
   '/static/js/commute.js',
   '/static/js/saved.js',
   '/static/js/coverage.js',
+  '/static/js/semantic-core.js',
+  '/static/js/semantic.js',
+  '/static/js/follow.js',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js',
 ];

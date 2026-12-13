@@ -35,6 +35,7 @@ def test_extracts_figures(text, expected):
     "Tariffs cut on 95% of trade",                       # percentages too
     "Inflation hit 6.3% in November",
     "Magnitude of the problem: 400 pages",               # magnitude only for 2-10
+    "Rescuers recovered three more bodies from the gorge",   # "rescuers" is a noun, not a rescue count
 ])
 def test_ignores_non_counts(text):
     assert extract_figures(text) == []

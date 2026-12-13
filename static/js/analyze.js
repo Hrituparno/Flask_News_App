@@ -52,12 +52,15 @@
       ${d.clickbait_reason ? `<p class="an-reason">${esc(d.clickbait_reason)}</p>` : ''}
       ${d.signals?.length ? `<div class="p360-signals">${d.signals.map((s) => `<span>“${esc(s)}”</span>`).join('')}</div>` : ''}
       ${d.framing ? `<p class="p360-framing">${esc(d.framing)}</p>` : ''}
+      ${d.voices?.length ? `<div class="an-voices"><span class="an-tile-label">🗣️ Quoted or cited</span>
+        ${d.voices.map((v) => `<span class="voice-chip">${esc(v)}</span>`).join('')}</div>` : ''}
+      ${d.numbers?.length ? `<div class="p360-card mt-3"><h6>🔢 Key figures</h6>${list(d.numbers)}</div>` : ''}
 
       <div class="row g-3 mt-1">
         <div class="col-md-6"><div class="p360-card"><h6>🔄 The other side</h6>${list(d.other_side)}</div></div>
         <div class="col-md-6"><div class="p360-card"><h6>🧭 Missing context</h6>${list(d.missing_context)}</div></div>
       </div>
-      <p class="ai-meta mt-3 mb-0">${esc(modeLabel(d.mode, d.full_text, d.provider, d.model))}${d.mode === 'ai' ? ' · saved for 24 h' : ''} · AI checks can be wrong. Read the original too.</p>`;
+      <p class="ai-meta mt-3 mb-0">${esc(modeLabel(d.mode, d.full_text, d.provider, d.model))}${d.mode !== 'fallback' ? ' · saved for 24 h' : ''} · ${d.mode === 'ai' ? 'AI checks can be wrong.' : 'Summary sentences are quoted from the article.'} Read the original too.</p>`;
     $('analysisResult').hidden = false;
     $('analysisIntro').hidden = true;
   }
@@ -86,7 +89,8 @@
     pending.add(article.url);
     try {
       const data = await api('/api/analyze', { article: slim(article) });
-      if (data.mode === 'ai') setAnalysis(article.url, data);   // only real AI output is worth keeping
+      // AI and no-AI results are both deterministic for 24 h; a provider fallback is not cached.
+      if (data.mode === 'ai' || data.mode === 'smart') setAnalysis(article.url, data);
       if (current === article) render(data);
       document.dispatchEvent(new CustomEvent('nf:analysis', { detail: { url: article.url, data } }));
     } catch (e) {

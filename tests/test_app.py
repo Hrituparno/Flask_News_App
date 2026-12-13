@@ -205,9 +205,9 @@ def test_analyze_is_one_call_and_cleaned(client, fake_llm):
 
 
 def test_analyze_offline_heuristic(client):
-    bait = {**ARTICLE, "title": "SHOCKING: You won't believe what the council did next!"}
+    bait = {**ARTICLE, "url": "https://example.com/bait", "title": "SHOCKING: You won't believe what the council did next!"}
     data = client.post("/api/analyze", json={"article": bait}).get_json()
-    assert data["mode"] == "demo" and data["clickbait"] == "High"
+    assert data["mode"] == "smart" and data["clickbait"] == "High"
     assert data["signals"] and len(data["summary"]) >= 1
     calm = client.post("/api/analyze", json={"article": ARTICLE}).get_json()
     assert calm["clickbait"] == "Low" and calm["tone"] == "Objective"

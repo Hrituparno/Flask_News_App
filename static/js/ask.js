@@ -50,7 +50,9 @@
       log.innerHTML = `<div class="chat-empty">
         <div class="chat-empty-icon">💬</div>
         <p class="mb-1 fw-semibold">Ask anything about this story</p>
-        <p class="small opacity-50 mb-0">Answers come from the article itself. If it doesn't cover something, the AI will say so.</p>
+        <p class="small opacity-50 mb-0">${document.body.dataset.ai === '1'
+          ? "Answers come from the article itself. If it doesn't cover something, the AI will say so."
+          : 'Answers are passages quoted from the article. Ask about people, numbers, places or what happens next.'}</p>
       </div>`;
     } else {
       messages.forEach((m) => log.appendChild(bubble(m)));

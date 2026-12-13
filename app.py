@@ -72,6 +72,13 @@ def _clean_article(raw):
         "description": str(raw.get("description") or "")[:2000],
         "content": str(raw.get("content") or "")[:4000],
         "demo": bool(raw.get("demo")),
+        # Other outlets' versions (Compare Coverage) feed the no-AI "other side".
+        "coverage": [
+            {"source": {"name": str((c.get("source") or {}).get("name") or "")[:100]},
+             "title": str(c.get("title") or "")[:300], "description": str(c.get("description") or "")[:600]}
+            for c in (raw.get("coverage") if isinstance(raw.get("coverage"), list) else [])[:5]
+            if isinstance(c, dict) and c.get("title")
+        ],
     }
 
 

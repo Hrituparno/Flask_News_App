@@ -93,8 +93,13 @@
             <div id="analysisIntro" class="analysis-intro">
               <div>
                 <div class="analysis-kicker">🌐 360° Bias &amp; Context</div>
+                {% if ai_enabled %}
                 <p class="small opacity-75 mb-0">One AI call: a 3-point summary, a clickbait check, the other side and the
                   missing context. Saved for 24 hours.</p>
+                {% else %}
+                <p class="small opacity-75 mb-0">Key sentences, a clickbait check against the article body, tone, who's
+                  quoted and how other outlets framed it. Read from the article, no AI needed.</p>
+                {% endif %}
               </div>
               <button id="analyzeBtn" class="btn btn-ai px-3" type="button">
                 <span class="ai-spinner"></span><span class="btn-text">🔍 Analyze this story</span>
@@ -132,10 +137,17 @@
           </header>
           <div id="chatLog" class="chat-log" aria-live="polite"></div>
           <div class="chat-chips">
+            {% if ai_enabled %}
             <button class="chat-chip" type="button" data-q="Explain this like I'm 12.">🧒 Explain like I'm 12</button>
             <button class="chat-chip" type="button" data-q="How does this affect the tech industry?">💻 Impact on tech</button>
             <button class="chat-chip" type="button" data-q="Who is affected by this and how?">👥 Who's affected?</button>
             <button class="chat-chip" type="button" data-q="What should I watch for next?">🔭 What's next?</button>
+            {% else %}
+            <button class="chat-chip" type="button" data-q="Summarise this story.">🧾 Summarise</button>
+            <button class="chat-chip" type="button" data-q="Who is quoted?">🗣️ Who's quoted?</button>
+            <button class="chat-chip" type="button" data-q="What are the key numbers?">🔢 Key numbers</button>
+            <button class="chat-chip" type="button" data-q="What should I watch for next?">🔭 What's next?</button>
+            {% endif %}
           </div>
           <form id="chatForm" class="chat-form">
             <textarea id="chatInput" rows="1" maxlength="500" placeholder="Ask a follow-up question…" aria-label="Your question"></textarea>

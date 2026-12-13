@@ -5,16 +5,17 @@
 - ask(): one call per question for the "Ask the Article" drawer.
 Commute audio needs no AI at all (it reads summaries already on the page).
 
-Each feature falls back to an offline heuristic when no key is configured
-or the providers fail. Responses carry `mode` ("ai" | "demo" | "fallback")
-so the UI labels results honestly.
+With no key configured, both features run on services/smart.py: extractive,
+counted analysis of the full article (no AI, nothing generated). The same
+engine is the fallback when a provider fails. Responses carry `mode`
+("ai" | "smart" | "fallback") so the UI labels results honestly.
 """
 import logging
 import re
 from collections import OrderedDict
 
-from . import llm
-from .extract import build_context
+from . import llm, smart
+from .extract import build_context, fetch_full_text
 from .http import Deadline
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,26 @@ def _remember(key, value):
 
 
 def _mode_for_failure():
-    return "fallback" if llm.is_configured() else "demo"
+    # "smart": no AI key, so the no-AI analysis is the intended experience.
+    # "fallback": a key is set but the provider failed; same engine, labelled as such.
+    return "fallback" if llm.is_configured() else "smart"
+
+
+SMART_FETCH_CAP = 4.0  # without an AI call we can give the article fetch more of the 8 s budget
+
+
+def _smart_inputs(article, deadline, full=None):
+    """Full article text (or the feed summary) for the no-AI engine."""
+    if full is None and not article.get("demo"):
+        full = fetch_full_text(article.get("url"), deadline, cap=SMART_FETCH_CAP)
+    text = full or " ".join(filter(None, [article.get("description"), (article.get("content") or "").split("[+")[0]]))
+    return text, bool(full)
+
+
+def smart_analysis(article, deadline=None, full=None):
+    text, has_full = _smart_inputs(article, deadline or Deadline(), full)
+    result = smart.analyze(article, text, has_full, article.get("coverage") or [])
+    return {**result, "full_text": has_full}
 
 
 def _sentences(text):
@@ -81,60 +101,6 @@ ANALYZE_SCHEMA = {  # used by Gemini; Groq relies on the JSON shape in the promp
                  "other_side", "missing_context", "confidence"],
 }
 
-BAIT_PATTERNS = [
-    r"you won'?t believe", r"\bshocking\b", r"\bstunning\b", r"\bjaw[- ]dropping\b", r"\bmind[- ]blowing\b",
-    r"\bthis is why\b", r"\bhere'?s why\b", r"\bwhat happened next\b", r"\bthe truth about\b",
-    r"\bsecret\b", r"\bslams?\b", r"\bdestroys?\b", r"\bbombshell\b", r"\bexplosive\b", r"\bchaos\b",
-    r"\boutrage\b", r"\binsane\b", r"\bunbelievable\b", r"^\d+\s+(things|ways|reasons|signs)\b",
-]
-OPINION = [r"\bshould\b", r"\bmust\b", r"\bclearly\b", r"\bobviously\b", r"\bdisgrace", r"\bshameful\b",
-           r"\bridiculous\b", r"\babsurd\b", r"\bin my view\b", r"\bit'?s time\b", r"\bopinion\b", r"\bcomment\b"]
-
-
-def heuristic_analysis(article):
-    title = article.get("title") or ""
-    desc = article.get("description") or ""
-    body = f"{desc} {(article.get('content') or '').split('[+')[0]}"
-    low_title, low_all = title.lower(), f"{title} {body}".lower()
-
-    bait_hits = [m.group(0) for m in (re.search(p, low_title) for p in BAIT_PATTERNS) if m]
-    bait = len(bait_hits) * 2 + title.count("!") + (title.strip().endswith("?")) \
-        + len(re.findall(r"\b[A-Z]{4,}\b", title))
-    opinion_hits = [p for p in OPINION if re.search(p, low_all)]
-    clickbait = "High" if bait >= 4 else "Medium" if bait >= 2 else "Low"
-    if bait >= 3 and opinion_hits:
-        tone = "Mixed"
-    elif bait >= 3:
-        tone = "Sensationalist"
-    elif len(opinion_hits) >= 2:
-        tone = "Opinionated"
-    else:
-        tone = "Objective"
-
-    sents = _sentences(body) or ([desc] if desc else [title])
-    signals = bait_hits[:4]
-    return {
-        "summary": sents[:3],
-        "clickbait": clickbait,
-        "clickbait_reason": (
-            "Headline-only keyword check (AI is offline): "
-            + ("no bait patterns found." if not bait else f"{bait} bait signal(s) such as questions, caps or hype words.")
-        ),
-        "signals": signals,
-        "tone": tone,
-        "framing": "Quick offline scan of the headline and summary; connect an AI key for a full reading of the article.",
-        "other_side": [
-            f"Who benefits from the outcome described in “{' '.join(title.split()[:12])}”, and who bears the cost?",
-            "Would people directly affected, or those holding the opposite view, describe the same facts differently?",
-        ],
-        "missing_context": [
-            "How big is this compared with previous years or similar events?",
-            "Which claims are attributed to named, checkable sources?",
-        ],
-        "confidence": 30,
-    }
-
-
 # Keep the prompt small: Groq's free plan allows 8K tokens/minute and 200K/day
 # per model, and reasoning tokens count too. ~6,000 chars is about 1,500 tokens.
 CONTEXT_CHARS = 6000
@@ -175,22 +141,27 @@ def _clean_analysis(data):
 
 
 def analyze(article):
-    key = ("analyze", article.get("url"))
+    key = ("analyze", article.get("url"), llm.is_configured())
     if key in _cache:
         return {**_cache[key], "cached": True}
     deadline = Deadline()
+    if not llm.is_configured():
+        result = {**smart_analysis(article, deadline), "mode": "smart"}
+        _remember(key, result)
+        return result
     context, full = build_context(article, deadline, max_chars=CONTEXT_CHARS)
     try:
         data, provider, model = llm.generate_json(ANALYZE_SYSTEM, context, ANALYZE_SCHEMA, deadline)
         result = {**_clean_analysis(data), "mode": "ai", "provider": provider, "model": model, "full_text": full}
         if not result["summary"]:
             # Keep the AI's analysis; borrow the summary from the article itself.
-            result["summary"] = heuristic_analysis(article)["summary"]
+            result["summary"] = smart_analysis(article, deadline)["summary"]
         _remember(key, result)
         return result
     except llm.LLMError as exc:
         log.info("analyze fallback: %s", exc)
-        return {**heuristic_analysis(article), "mode": _mode_for_failure(), "full_text": full}
+        full_text = fetch_full_text(article.get("url"), deadline) if full else None
+        return {**smart_analysis(article, deadline, full=full_text), "mode": "fallback"}
 
 
 # --------------------------------------------------------------------------
@@ -209,17 +180,11 @@ ARTICLE
 {context}"""
 
 
-def heuristic_answer(article, question):
-    text = f"{article.get('description') or ''} {(article.get('content') or '').split('[+')[0]}"
-    sents = _sentences(text)
-    q_words = set(re.findall(r"[a-z]{4,}", question.lower()))
-    ranked = sorted(sents, key=lambda s: -len(q_words & set(re.findall(r"[a-z]{4,}", s.lower()))))
-    best = ranked[:2] or [article.get("title", "")]
-    return "AI chat is offline, so here are the most relevant lines from the article:\n- " + "\n- ".join(best)
-
-
 def ask(article, question, history):
     deadline = Deadline()
+    if not llm.is_configured():
+        text, has_full = _smart_inputs(article, deadline)
+        return {"answer": smart.answer(article, text, question, has_full), "mode": "smart", "full_text": has_full}
     context, full = build_context(article, deadline, max_chars=CONTEXT_CHARS)
     turns = []
     for msg in history[-6:]:
@@ -235,4 +200,5 @@ def ask(article, question, history):
         return {"answer": answer, "mode": "ai", "provider": provider, "model": model, "full_text": full}
     except llm.LLMError as exc:
         log.info("ask fallback: %s", exc)
-        return {"answer": heuristic_answer(article, question), "mode": _mode_for_failure(), "full_text": full}
+        text, has_full = _smart_inputs(article, deadline, fetch_full_text(article.get("url"), deadline) if full else None)
+        return {"answer": smart.answer(article, text, question, has_full), "mode": "fallback", "full_text": has_full}

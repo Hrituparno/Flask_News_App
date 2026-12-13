@@ -21,7 +21,17 @@ A free international news reader with a 360° bias check, a doomscroll filter an
 | `GEMINI_API_KEY` | Optional backup AI | [aistudio.google.com/apikey](https://aistudio.google.com/apikey), free, no card |
 | `NEWSAPI_KEY` | Optional, local development only | [newsapi.org](https://newsapi.org/register) |
 
-With no AI key, every AI feature falls back to an offline estimate that is clearly labelled, so the app never breaks. If Groq is rate-limited or fails, the app tries Gemini, as long as there's time left in the request.
+**No AI key? It still works fully.** Without a key, Analyze and Ask run on `services/smart.py`, which reads the article's full text and uses no AI. Nothing is generated, so nothing can be invented:
+
+- **Summary:** the 3 most central sentences, quoted exactly and kept in article order.
+- **Clickbait:** headline bait patterns, plus a check that the article body actually backs up the headline.
+- **Tone:** counts of attributions, quotes, opinion markers and loaded words, and whether it's an opinion page.
+- **Voices:** who is quoted or cited, plus the key figures.
+- **The other side:** how the other outlets in Compare Coverage framed the same event.
+- **Missing context:** concrete gaps such as unnamed sources, figures without a baseline, open allegations or live pages.
+- **Ask:** answers with the most relevant passages, or says the article doesn't cover it.
+
+Add a free `GROQ_API_KEY` and the AI takes over. The same engine then becomes its fallback if the AI quota runs out. If Groq is rate-limited or fails, the app tries Gemini, as long as there's time left in the request.
 
 ## How it stays free and fast
 

@@ -39,7 +39,8 @@ MAX_PER_SECTION = 60
 BBC = "https://feeds.bbci.co.uk/news"
 GUARDIAN = "https://www.theguardian.com"
 
-# (source name, feed URL)
+# (source name, feed URL). DW and Al Jazeera feeds carry no photos; cards fetch
+# the article's og:image on demand via /api/image instead.
 SECTIONS = {
     "top": ("Top Stories", [
         ("BBC News", f"{BBC}/world/rss.xml"),
@@ -120,11 +121,19 @@ def resolve(section):
 
 # --------------------------------------------------------------------- parsing
 _TAG = re.compile(r"<[^>]+>")
+_BLOCK_END = re.compile(r"</(?:p|div|li|h[1-6]|blockquote)\s*>|<br\s*/?>", re.I)
+_ENDS_SENTENCE = re.compile(r"[.!?…:;\"'”’)\]]$")
 
 
 def _clean(text, limit=320):
-    text = html.unescape(_TAG.sub(" ", text or ""))
-    text = re.sub(r"\s+", " ", text).strip()
+    """Plain text from feed HTML. Paragraph breaks become sentence breaks, so a
+    Guardian standfirst and its first paragraph don't run together
+    ("...win their support French prime minister...")."""
+    text = _BLOCK_END.sub("\n", text or "")
+    text = html.unescape(_TAG.sub(" ", text))
+    parts = [re.sub(r"\s+", " ", p).strip() for p in text.split("\n")]
+    parts = [p for p in parts if p]
+    text = " ".join(p if _ENDS_SENTENCE.search(p) or i == len(parts) - 1 else p + "." for i, p in enumerate(parts))
     if len(text) > limit:
         text = text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     return text

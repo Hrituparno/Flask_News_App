@@ -152,3 +152,67 @@ def test_undated_items_are_flagged():
     </channel></rss>"""
     dated, undated = news.parse_feed(raw, "The Hindu")
     assert dated["_ts_feed"] is False and undated["_ts_feed"] is True and undated["_ts"]
+
+
+# ------------------------------------------- event-level check (real, 13 Dec 2026)
+GOYAL_ANGLE = [
+    art("The Economic Times", "India-Canada trade deal: 70 billion Canadian dollars only our first benchmark, says Piyush Goyal",
+        "India and Canada concluded CEPA negotiations, with Piyush Goyal predicting bilateral trade would exceed "
+        "70 billion Canadian dollars by 2030.", "2026-12-13T01:26:37Z"),
+    art("Hindustan Times", "Jaishankar, Canadian FM Anita Anand sign defence security pact, discuss talent mobility",
+        "Jaishankar and Canadian foreign minister Anita Anand signed the GSOIA security pact.", "2026-12-13T05:54:53Z"),
+    art("BusinessLine", "Modi, Carney to push India-Canada trade pact in Ottawa",
+        "PM's first bilateral Canada visit in 11 years; talks to also cover critical minerals.", "2026-12-11T14:34:32Z"),
+]
+BBC_TARIFFS = art("BBC News", "Canada and India will cut or eliminate most bilateral tariffs, Carney says",
+                  "Leaders for the two countries say they have successfully concluded negotiations on a trade deal.",
+                  "2026-12-13T03:36:30Z")
+BBC_SPY = art("BBC News", "Canada has been quietly building its first ever foreign spy service, Carney says",
+              "Canada is the only G7 nation without its own dedicated foreign spy service.", "2026-12-10T18:01:01Z")
+BJP_EXEC = [
+    art("Times of India", "BJP reconstitutes National Executive Committee, brings in Raghav Chadha, Jakhar and others",
+        "New entrants include Manohar Lal Khattar and Sunil Jakhar.", "2026-12-13T08:59:30Z"),
+    art("The Hindu", "BJP reconstitutes National Executive Committee; brings in Nadda, Raghav Chadha",
+        "Raghav Chadda and Sunil Jakhar are among the entrants.", "2026-12-13T10:31:13Z"),
+]
+
+
+def test_an_angle_of_a_story_covered_abroad_is_not_a_blindspot():
+    # BBC covered the trade deal; its report just landed in another group.
+    spread = lens.lens(GOYAL_ANGLE, pool=GOYAL_ANGLE + [BBC_TARIFFS])
+    assert "blindspot" not in spread
+    assert spread["elsewhere"] == ["BBC News"]
+
+
+def test_names_alone_do_not_make_it_the_same_event():
+    # Canada + Carney, but a spy agency is not a trade deal.
+    spread = lens.lens(GOYAL_ANGLE, pool=GOYAL_ANGLE + [BBC_SPY])
+    assert spread["blindspot"] == "india" and "elsewhere" not in spread
+
+
+def test_domestic_story_stays_a_blindspot_beside_unrelated_world_news():
+    spread = lens.lens(BJP_EXEC, pool=BJP_EXEC + [BBC_TARIFFS, BBC_SPY])
+    assert spread["blindspot"] == "india"
+
+
+def test_old_reports_do_not_count_as_coverage():
+    stale = dict(BBC_TARIFFS, _ts=BBC_TARIFFS["_ts"] - 5 * 86400)
+    assert lens.lens(GOYAL_ANGLE, pool=GOYAL_ANGLE + [stale])["blindspot"] == "india"
+
+
+def test_world_blindspot_also_checks_indian_coverage():
+    kashmir = [
+        art("BBC News", "Kashmir journalists detained by police in Srinagar", "Police in Srinagar held two reporters."),
+        art("The Guardian", "Kashmir police detain journalists in Srinagar", "Two reporters held in Srinagar."),
+    ]
+    hindu = art("The Hindu", "Srinagar police detain two journalists, Kashmir press club protests",
+                "The Kashmir Press Club condemned the detention in Srinagar.")
+    assert lens.lens(kashmir, pool=kashmir)["blindspot"] == "world"
+    spread = lens.lens(kashmir, pool=kashmir + [hindu])
+    assert spread["elsewhere"] == ["The Hindu"] and "blindspot" not in spread
+
+
+def test_cluster_passes_the_whole_pool_to_the_lens():
+    stories = cluster(GOYAL_ANGLE + [BBC_TARIFFS])
+    goyal = next(s for s in stories if "Goyal" in s["title"] or "Goyal" in str(s.get("coverage")))
+    assert "blindspot" not in goyal["lens"]

@@ -14,6 +14,14 @@ the other side had a real chance to report it:
          outlet has it. Only India stories count: our Indian feeds are
          national-news feeds, so a Gaza story missing from them says nothing.
 
+Blindspots are checked against the *event*, not the group. One big story
+splits into several groups (the India-Canada trade deal became separate
+groups for Goyal's comments, potash, MSMEs...), and BBC's report landed in
+only one of them. So before a group is called one-sided, every report from
+the other side in the pool is checked: one that shares 2+ specific names
+(not just "India") and 2+ event words (deal, tariff) means the wider story
+was covered, and the lens lists who covered it instead.
+
 "Reported first" uses each outlet's own feed timestamp. Items without one
 (which borrow the feed's last-updated time) are left out, and a lead under
 10 minutes is called a tie: feeds refresh on different clocks.
@@ -51,7 +59,63 @@ def about_india(members):
     return any(_INDIA.search(f"{m.get('title') or ''} {m.get('description') or ''}") for m in members)
 
 
-def lens(members):
+MAX_GAP_SECONDS = 48 * 3600
+
+
+# Names in almost every India story: sharing them says nothing about the event.
+GENERIC_NAMES = frozenset({"india", "indian", "indians", "modi", "narendra", "pm", "bjp", "centre", "government",
+                           "minister", "prime"})
+# One event, many words: "trade deal" / "pact" / "CEPA" / "free trade agreement".
+EVENT_SYNONYMS = {"pact": "deal", "agreement": "deal", "accord": "deal", "cepa": "deal", "fta": "deal",
+                  "dutie": "tariff", "duty": "tariff", "levy": "tariff"}
+
+
+def _event_words(article):
+    """Stemmed non-name words of the headline *and* summary (cluster's own tokenizer)."""
+    from .cluster import STOPWORDS, _WORD, _stem   # lazy: cluster imports this module
+    text = f"{article.get('title') or ''} {article.get('description') or ''}"
+    words = set()
+    for w in _WORD.findall(text):
+        for part in w.split("-"):
+            st = _stem(part)
+            if len(st) > 2 and st not in STOPWORDS and not st[0].isdigit():
+                words.add(EVENT_SYNONYMS.get(st, st))
+    return words - set(article["_sig"][2])
+
+
+def _specific(entities):
+    return {e for e in entities if not e[0].isdigit() and e not in GENERIC_NAMES}
+
+
+def _covers_event(members, other, union_entities, union_events):
+    """Does `other` (from the other side) report the same wider event as the group?"""
+    if not other.get("_sig"):
+        return False
+    if other.get("_ts") and not any(abs(other["_ts"] - m.get("_ts", other["_ts"])) <= MAX_GAP_SECONDS
+                                    for m in members):
+        return False
+    shared_names = _specific(other["_sig"][1]) & union_entities
+    return len(shared_names) >= 2 and len((_event_words(other) - shared_names) & union_events) >= 2
+
+
+def covered_elsewhere(members, pool, side):
+    """Outlets from `side` ("india" or "world") anywhere in `pool` that reported the same wider event."""
+    union_entities, union_events = set(), set()
+    for m in members:
+        if m.get("_sig"):
+            union_entities |= _specific(m["_sig"][1])
+            union_events |= _event_words(m)
+    union_events -= union_entities
+    found = set()
+    for other in pool:
+        name = other["source"]["name"]
+        if origin(name) == side and name not in found and _covers_event(members, other, union_entities,
+                                                                        union_events):
+            found.add(name)
+    return sorted(found)
+
+
+def lens(members, pool=()):
     india = sorted({m["source"]["name"] for m in members if origin(m["source"]["name"]) == "india"})
     world = sorted({m["source"]["name"] for m in members if origin(m["source"]["name"]) == "world"})
     if not india and not world:
@@ -59,9 +123,16 @@ def lens(members):
     kind = "both" if india and world else ("india" if india else "world")
     out = {"india": india, "world": world, "kind": kind}
     if kind == "india" and len(india) >= 2:
-        out["blindspot"] = "india"
+        side = "world"
     elif kind == "world" and len(world) >= 2 and about_india(members):
-        out["blindspot"] = "world"
+        side = "india"
+    else:
+        return out
+    elsewhere = covered_elsewhere(members, pool, side)
+    if elsewhere:
+        out["elsewhere"] = elsewhere      # the other side covered the wider story, not this angle
+    else:
+        out["blindspot"] = kind
     return out
 
 

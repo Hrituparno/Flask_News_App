@@ -215,6 +215,7 @@ def cluster(articles, extra_pool=()):
                     seen_urls.add(b["url"])
                     break
 
+    pool = list(articles) + list(extra_pool)   # every report, for the lens's event-level check
     out = []
     for c in clusters:
         primary = _pick_primary(c["members"])
@@ -229,7 +230,7 @@ def cluster(articles, extra_pool=()):
             found = compare([primary] + others)   # numbers check + word choice, no AI
             if found:
                 item["compare"] = found
-        spread = coverage_lens.lens(c["members"])   # Indian vs international outlets
+        spread = coverage_lens.lens(c["members"], pool)   # Indian vs international outlets
         if spread:
             item["lens"] = spread
         lead = coverage_lens.first(c["members"])

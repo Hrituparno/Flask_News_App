@@ -68,6 +68,7 @@
   const fmtLead = (min) => {
     if (min < 60) return `${min} min`;
     const h = Math.floor(min / 60); const m = min % 60;
+    if (h >= 36) return `${Math.round(h / 24)} days`;
     return h >= 6 || m < 5 ? `${h} h` : `${h} h ${m} min`;
   };
 
@@ -77,7 +78,9 @@
     const verdict = {
       india: 'Only Indian outlets covered this. International outlets, including BBC News\'s India desk, haven\'t reported it.',
       world: 'Only international outlets covered this India story. None of the Indian outlets we follow have reported it.',
-    }[lens?.blindspot] || (lens?.kind === 'both' ? 'Covered in India and abroad.' : '');
+    }[lens?.blindspot] || (lens?.kind === 'both' ? 'Covered in India and abroad.'
+      : lens?.elsewhere?.length ? `${lens.kind === 'india' ? 'International' : 'Indian'} outlets covered the wider story: ${
+        lens.elsewhere.join(', ')}.` : '');
     return `<div class="lens-box">
       <div class="coverage-subhead">🔦 Coverage lens</div>
       ${lens ? `<div class="lens-groups">

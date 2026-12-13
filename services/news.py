@@ -24,8 +24,9 @@ from email.utils import parsedate_to_datetime
 
 import feedparser
 
+from . import gdelt
 from .cluster import cluster, signature
-from .http import session
+from .http import Deadline, session
 from .mood import score_article, summarize_mood
 
 log = logging.getLogger(__name__)
@@ -78,6 +79,13 @@ SECTIONS = {
         ("The Guardian", f"{GUARDIAN}/sport/rss"),
     ]),
     # Regions: the international angle
+    "india": ("India", [
+        ("The Hindu", "https://www.thehindu.com/news/national/feeder/default.rss"),
+        ("The Indian Express", "https://indianexpress.com/section/india/feed/"),
+        ("Hindustan Times", "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml"),
+        ("Times of India", "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms"),
+        ("BBC News", f"{BBC}/world/asia/india/rss.xml"),
+    ]),
     "asia": ("Asia", [
         ("BBC News", f"{BBC}/world/asia/rss.xml"),
         ("The Guardian", f"{GUARDIAN}/world/asia-pacific/rss"),
@@ -104,7 +112,7 @@ SECTIONS = {
     ]),
 }
 TOPICS = ["top", "business", "technology", "science", "health", "culture", "sports"]
-REGIONS = ["asia", "europe", "americas", "africa", "middle-east"]
+REGIONS = ["india", "asia", "europe", "americas", "africa", "middle-east"]
 # Old NewsAPI-era category names still in bookmarks/links.
 ALIASES = {"general": "top", "world": "top", "entertainment": "culture", "sport": "sports"}
 
@@ -332,7 +340,8 @@ def _cached_pool():
 
 # Publishers whose article pages /api/article may fetch. Keeps the reader
 # endpoint from becoming an open proxy for arbitrary URLs.
-PUBLISHER_DOMAINS = ("bbc.co.uk", "bbc.com", "aljazeera.com", "dw.com", "npr.org", "theguardian.com")
+PUBLISHER_DOMAINS = ("bbc.co.uk", "bbc.com", "aljazeera.com", "dw.com", "npr.org", "theguardian.com",
+                     "thehindu.com", "indianexpress.com", "hindustantimes.com", "indiatimes.com")
 
 
 def remember_urls(articles):
@@ -385,13 +394,29 @@ def get_section(section):
     return {"section": section, "label": label, "articles": articles, "mood": summarize_mood(articles)}
 
 
-def search(keyword):
-    """Search every section's feeds (cached, so usually free)."""
+SEARCH_BUDGET = 7.0   # seconds; leaves headroom inside the 8 s request budget
+
+
+def _url_key(url):
+    return re.sub(r"[?#].*$", "", (url or "").lower()).rstrip("/")
+
+
+def search(keyword, use_gdelt=True):
+    """Search the RSS feeds (usually cached) and, in parallel, the wider world via GDELT.
+
+    Feed matches come first: they carry summaries and power Compare Coverage.
+    GDELT adds stories from thousands of other outlets. Everything is merged,
+    de-duplicated and clustered, so one event shows as one card with all its
+    outlets.
+    """
     words = [w for w in re.findall(r"\w+", keyword.lower()) if len(w) > 1]
     if not words:
         return []
+    deadline = Deadline(SEARCH_BUDGET)
+    world = _pool.submit(gdelt.search, keyword, 4.5) if use_gdelt else None
+
     all_feeds = {url: (src, url) for _, feeds in SECTIONS.values() for src, url in feeds}
-    pool = fetch_many(list(all_feeds.values()))
+    pool = fetch_many(list(all_feeds.values()), budget=min(FETCH_BUDGET, max(0.5, deadline.left() - 1.0)))
 
     def rank(a):
         hay_t, hay_d = a["title"].lower(), (a["description"] or "").lower()
@@ -401,5 +426,20 @@ def search(keyword):
     if not hits:  # fall back to "any word" matching
         hits = [a for a in pool if rank(a) > 0]
     hits.sort(key=lambda a: (rank(a), a["_ts"]), reverse=True)
+
+    extra = []
+    if world is not None:
+        try:
+            extra = world.result(timeout=max(0.1, deadline.left() - 0.2))
+        except Exception as exc:  # timeout or failure: feed results still stand
+            log.info("GDELT skipped for this request: %s", exc)
+    seen = {_url_key(a["url"]) for a in hits} | {(a["source"]["name"], _key(a["title"])) for a in hits}
+    for a in extra:
+        if _url_key(a["url"]) in seen or (a["source"]["name"], _key(a["title"])) in seen:
+            continue
+        a = dict(a)
+        a.setdefault("mood", score_article(a["title"], ""))
+        hits.append(a)
+
     hit_urls = {a["url"] for a in hits}
     return _finalize(hits, interleave=False, extra_pool=[a for a in pool if a["url"] not in hit_urls])

@@ -55,7 +55,6 @@ def isolate(monkeypatch):
     monkeypatch.setattr(extract, "fetch_full_text", lambda url, deadline=None: None)
     for var in ("GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setattr(app_module, "newsapi", None)
 
 
 @pytest.fixture

@@ -133,8 +133,10 @@ def _summary(a):
 
 
 def _pick_primary(members):
-    # Lead with the version that has a photo and the fullest summary, then the newest.
-    return max(members, key=lambda a: (bool(a.get("urlToImage")), len(a.get("description") or ""), a.get("_ts", 0)))
+    # Lead with a feed story (it has the summary Analyze and Commute rely on),
+    # then one with a photo and the fullest summary, then the newest.
+    return max(members, key=lambda a: (a.get("via") != "gdelt", bool(a.get("urlToImage")),
+                                       len(a.get("description") or ""), a.get("_ts", 0)))
 
 
 def cluster(articles, extra_pool=()):
@@ -176,6 +178,8 @@ def cluster(articles, extra_pool=()):
         others = sorted((m for m in c["members"] if m is not primary), key=lambda m: -m.get("_ts", 0))
         item = dict(primary)
         item["_ts"] = max(m.get("_ts", 0) for m in c["members"])  # a cluster is as fresh as its newest report
+        if not item.get("urlToImage"):  # borrow a photo from another outlet's version of the same event
+            item["urlToImage"] = next((m["urlToImage"] for m in c["members"] if m.get("urlToImage")), None)
         item["coverage"] = [_summary(m) for m in others]
         item["sources_count"] = len(c["sources"])
         out.append(item)

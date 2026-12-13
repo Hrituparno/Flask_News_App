@@ -450,6 +450,8 @@
   }
 
   function applyPayload(data) {
+    const note = document.getElementById('feedNote');
+    if (note) { note.textContent = data.note || ''; note.hidden = !data.note; }
     state.feed = data.articles || [];
     state.hasMore = !!data.has_more;
     state.mood = data.mood || null;
@@ -484,6 +486,8 @@
 
   function showBookmarks({ push = true } = {}) {
     state.view = 'bookmarks'; state.keyword = ''; state.hasMore = false; state.mood = null;
+    const note = document.getElementById('feedNote');
+    if (note) note.hidden = true;
     state.feed = state.bookmarks.slice().reverse();
     renderFeed('Your Saved Stories');
     if (push) history.pushState({ view: 'bookmarks' }, '', '/bookmarks');

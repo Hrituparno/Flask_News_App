@@ -178,7 +178,6 @@ def test_search_results_are_clustered(feeds):
 @pytest.fixture
 def client(monkeypatch):
     app_module.app.config["TESTING"] = True
-    monkeypatch.setattr(app_module, "newsapi", None)
     return app_module.app.test_client()
 
 

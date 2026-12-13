@@ -47,6 +47,7 @@ def test_follow_a_story_shows_the_bell(make_page):
     page.click("#hero-section .card-open")
     page.click("#modalFollowBtn")
     page.wait_for_function("document.querySelector('#modalFollowBtn').textContent.includes('Following')")
+    # The bell must show at once, before the server's first check returns (slow networks)
     assert page.locator("[data-follow='open']").is_visible()
 
 

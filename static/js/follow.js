@@ -89,6 +89,7 @@
     list = [entry, ...list];
     saveFollows(list);
     syncButton();
+    updateBadge();          // the bell appears now, not after the network check
     // Start "caught up": everything reported so far counts as seen, and today's
     // figures become the baseline for spotting changes.
     try {

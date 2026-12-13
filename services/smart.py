@@ -55,6 +55,10 @@ def _words(text):
 
 
 # ------------------------------------------------------------------- summary
+SUMMARY_POINTS = 5          # key points for a full article
+LONG_ARTICLE_WORDS = 250    # below this, the page is a caption or stub: 3 points at most
+
+
 def summarize(title, sentences, n=3):
     """The n most central sentences, in their original order."""
     cands = [(i, s) for i, s in enumerate(sentences) if 8 <= _words(s) <= 60 and not s.endswith("?")]
@@ -211,13 +215,15 @@ def clickbait(title, body_terms):
             score += 2
             reasons.append(f"only {round(support * 100)}% of the headline’s key words appear in the article")
     level = "High" if score >= 4 else "Medium" if score >= 2 else "Low"
+    flags = [r for r in reasons if not r.startswith("only ")]
+    checks = {"support": round(support, 2) if support is not None else None, "flags": flags[:4]}
     if not reasons:
         why = "The headline states the news plainly" + (
             f", and {round(support * 100)}% of its key words are backed up in the article." if support is not None else ".")
     else:
         why = "Flags: " + "; ".join(reasons[:4]) + "."
     signals = [re.search(pat, low).group(0) for pat, _ in BAIT_PATTERNS if re.search(pat, low)][:4]
-    return level, why, signals
+    return level, why, signals, checks
 
 
 # ---------------------------------------------------------------------- tone
@@ -252,13 +258,24 @@ def tone(text, url="", title=""):
     else:
         label = "Mixed" if opr >= 3 else "Objective"
 
+    times = lambda n: "once" if n == 1 else "twice" if n == 2 else f"{n} times"
     bits = []
     if is_opinion_page:
-        bits.append("Published as opinion/analysis")
-    bits.append(f"{attrib} attributions and {quotes} direct quote{'s' if quotes != 1 else ''}")
-    bits.append(f"{op} opinion marker{'s' if op != 1 else ''} and {loaded} loaded word{'s' if loaded != 1 else ''}")
-    framing = "; ".join(bits) + f" in about {words:,} words."
-    return label, framing
+        bits.append("Published as opinion or analysis")
+    if attrib + quotes == 0:
+        bits.append("No sources are cited or quoted")
+    else:
+        cited = f"cites sources {times(attrib)}" if attrib else "cites no sources by name"
+        quoted = f"quotes people directly {times(quotes)}" if quotes else "has no direct quotes"
+        bits.append(f"It {cited} and {quoted}")
+    if op + loaded == 0:
+        bits.append("uses no opinion or emotionally loaded words")
+    else:
+        parts = [f"{op} opinion word{'s' if op != 1 else ''}" if op else "",
+                 f"{loaded} loaded word{'s' if loaded != 1 else ''}" if loaded else ""]
+        bits.append("uses " + " and ".join(p for p in parts if p))
+    framing = "; ".join(bits) + f" (about {words:,} words read)."
+    return label, framing[0].upper() + framing[1:]
 
 
 # ---------------------------------------------------------- other side / gaps
@@ -313,17 +330,20 @@ def analyze(article, text, full_text, coverage=()):
     body = text or f"{article.get('description') or ''}"
     sentences = split_sentences(body)
     body_terms = set(_terms(body)) if full_text else set()
-    summary = summarize(title, sentences) or [article.get("description") or title]
-    level, why, signals = clickbait(title, body_terms)
+    words_read = _words(body)
+    points = SUMMARY_POINTS if full_text and words_read >= LONG_ARTICLE_WORDS else 3
+    summary = summarize(title, sentences, n=points) or [article.get("description") or title]
+    level, why, signals, checks = clickbait(title, body_terms)
     tone_label, framing = tone(body, article.get("url", ""), title)
     speakers = voices(sentences)
     numbers = key_numbers(sentences)
     words = _words(body)
     confidence = 85 if full_text and words > 300 else 65 if full_text else 35
     return {
-        "summary": summary[:3],
+        "summary": summary[:points],
         "clickbait": level,
         "clickbait_reason": why,
+        "clickbait_checks": checks,
         "signals": signals,
         "tone": tone_label,
         "framing": framing,

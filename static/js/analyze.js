@@ -22,21 +22,56 @@
     ? `<ul class="p360-list">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`
     : '<p class="small opacity-50 mb-0">Nothing notable.</p>';
 
+  // The two checks behind the clickbait level, in plain words, inside its card.
+  function baitChecks(d) {
+    const c = d.clickbait_checks;
+    const items = [];
+    if (c) {
+      if (c.support === null || c.support === undefined) {
+        items.push(['info', 'ℹ️', 'Couldn’t compare with the article: only the headline and summary were available']);
+      } else {
+        const pct = Math.round(c.support * 100);
+        items.push(pct >= 60
+          ? ['ok', '✅', `The article backs up the headline: ${pct}% of its key words appear in the text`]
+          : pct >= 40
+            ? ['warn', '⚠️', `The article only partly backs up the headline (${pct}% of its key words)`]
+            : ['bad', '❗', `The article doesn’t back up the headline: only ${pct}% of its key words appear`]);
+      }
+      items.push(c.flags?.length
+        ? ['warn', '⚠️', `Headline tricks: ${c.flags.join(', ')}`]
+        : ['ok', '✅', 'No headline tricks (teasers, ALL CAPS, “!”, question headlines)']);
+    } else if (d.clickbait_reason) {
+      items.push(['info', '💬', d.clickbait_reason]);      // AI mode: the model's one-line reason
+    }
+    const phrases = d.signals?.length
+      ? `<div class="p360-signals">${d.signals.map((x) => `<span>“${esc(x)}”</span>`).join('')}</div>` : '';
+    return `<ul class="bait-checks">${items.map(([cls, icon, text]) =>
+      `<li class="is-${cls}"><span aria-hidden="true">${icon}</span> ${esc(text)}</li>`).join('')}</ul>${phrases}`;
+  }
+
   function render(d) {
     const tone = TONE[d.tone] || TONE.Mixed;
     const level = LEVELS.indexOf(d.clickbait);
     $('analysisResult').innerHTML = `
       <section class="an-summary">
-        <h6>📝 In three points</h6>
+        <h6>📝 Key points</h6>
         <ol>${(d.summary || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
       </section>
 
       <div class="an-row">
-        <div class="an-tile">
+        <div class="an-tile an-tile-bait">
           <div class="an-tile-label">🎣 Clickbait</div>
           <div class="bait-meter" data-level="${level}" role="img" aria-label="Clickbait ${esc(d.clickbait)}">
             ${LEVELS.map((l, i) => `<span class="${i <= level ? 'on' : ''}">${l}</span>`).join('')}
           </div>
+          ${baitChecks(d)}
+          <details class="bait-help">
+            <summary>What is clickbait?</summary>
+            <p>A headline written to get clicks rather than to inform: it teases (“you won’t believe…”), exaggerates,
+            or promises more than the story delivers. NewsFlash checks two things: tricks in the headline itself, and whether
+            the article actually backs up the headline’s key words. <strong>Low</strong> means neither showed up;
+            <strong>High</strong> means several did.</p>
+          </details>
         </div>
         <div class="an-tile">
           <div class="an-tile-label">Tone</div>
@@ -48,14 +83,15 @@
           <small class="opacity-50">${d.confidence || 0}%</small>
         </div>` : `<div class="an-tile an-tile-grow">
           <div class="an-tile-label">Read from</div>
-          <span class="an-evidence">${d.full_text
-            ? `📄 Full article${d.words_read ? ` · ${Number(d.words_read).toLocaleString()} words` : ''}`
-            : '📰 Headline & summary only'}</span>
+          <span class="an-evidence">${!d.full_text
+            ? '📰 Headline & summary only'
+            : d.words_read && d.words_read < 250
+              ? `📄 Short page · ${Number(d.words_read).toLocaleString()} words`
+              : `📄 Full article${d.words_read ? ` · ${Number(d.words_read).toLocaleString()} words` : ''}`}</span>
         </div>`}
       </div>
 
-      ${d.clickbait_reason ? `<p class="an-reason">${esc(d.clickbait_reason)}</p>` : ''}
-      ${d.signals?.length ? `<div class="p360-signals">${d.signals.map((s) => `<span>“${esc(s)}”</span>`).join('')}</div>` : ''}
+
       ${d.framing ? `<p class="p360-framing">${esc(d.framing)}</p>` : ''}
       ${d.voices?.length ? `<div class="an-voices"><span class="an-tile-label">🗣️ Quoted or cited</span>
         ${d.voices.map((v) => `<span class="voice-chip">${esc(v)}</span>`).join('')}</div>` : ''}

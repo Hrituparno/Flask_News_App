@@ -197,7 +197,7 @@ def test_analyze_is_one_call_and_cleaned(client, fake_llm):
     data = client.post("/api/analyze", json={"article": ARTICLE}).get_json()
     assert len(fake_llm) == 1
     assert data["mode"] == "ai" and data["provider"] == "groq" and data["model"] == "openai/gpt-oss-120b"
-    assert len(data["summary"]) == 3 and data["clickbait"] == "High"
+    assert len(data["summary"]) == 4 and data["clickbait"] == "High"   # up to 5 points now
     assert data["confidence"] == 100 and len(data["other_side"]) == 3
     client.post("/api/analyze", json={"article": ARTICLE})
     assert len(fake_llm) == 1  # server cache: repeat clicks cost nothing
@@ -213,7 +213,7 @@ def test_analyze_offline_heuristic(client):
 
 
 def test_summarize_alias_uses_analyze(client, fake_llm):
-    assert client.post("/summarize", json=ARTICLE).get_json()["summary"] == "One. Two. Three."
+    assert client.post("/summarize", json=ARTICLE).get_json()["summary"] == "One. Two. Three. Four."
 
 
 def test_ask_grounded_with_history(client, fake_llm):

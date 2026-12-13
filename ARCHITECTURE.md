@@ -109,7 +109,7 @@ flowchart LR
 - **The answer check** (`verify`): the blanked headline must rebuild the source exactly, the answer must appear in it word for word, and **no wrong option may appear in it**. A question that fails is dropped, never shown.
 - **Same quiz for everyone:** all choices are seeded by the Indian date (IST) and each story's link. A test caught the first version shuffling by input order, which would have let two CDN servers build different quizzes from the same news. `/api/quiz` is cached at the CDN for 30 minutes.
 - **The glossary** (`services/glossary.py`) holds meanings only, never current values ("the repo rate is 6.5%" would go stale silently); a test enforces it. `glossary.js` marks up to 6 terms per block in story text and quiz explanations; acronyms match case-sensitively (CRR, not "crr"), and words that are ambiguous in ordinary text ("yield", "transmission") are not triggers.
-- **Checked on live news:** the first preview quiz had 5 of 10 questions on the India–Canada trade deal (the answer "70" three times), "Man Utd" offered as a person, and "HT" (the outlet's own name) as an organisation answer with "XIV" and "PSG" as wrong options. Now at most 2 questions share a topic name (Canada), no answer repeats, organisation questions are asked only for organisations in a known family, and sports clubs are not people. A second pass found "Nitish Kumar" offered beside "Jacky Liang" and "James Wade", an easy guess, so wrong options for a person come first from people in reports from the same side (Indian or international).
+- **Checked on live news:** the first preview quiz had 5 of 10 questions on the India–Canada trade deal (the answer "70" three times), "Man Utd" offered as a person, and "HT" (the outlet's own name) as an organisation answer with "XIV" and "PSG" as wrong options. Now at most 2 questions share a topic name (Canada), no answer repeats, organisation questions are asked only for organisations in a known family, and sports clubs are not people. A second pass found "Nitish Kumar" offered beside "Jacky Liang" and "James Wade", an easy guess, so wrong options for a person come first from people in reports from the same side (Indian or international). It also caught "Zoji La", a mountain pass, as a person: place endings (La, Pass, Valley, Ghat…) now rule a name out.
 - **Found on the way:** the figure extractor that the numbers check also uses read "kills 11, injures 25" as **11 injured**, because its number pattern swallowed the comma. Fixed for both features, with a test.
 
 ### 3.5 Analysis that works with or without AI
@@ -172,7 +172,7 @@ The project uses three different approaches, and the choice for each is the poin
 
 ## 4. Testing
 
-- **325 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
+- **328 pytest tests + 7 JavaScript tests**, with no network: feeds come from fixture XML, and GDELT and the AI providers are stubbed. **CI** (GitHub Actions) runs lint, pytest and the Node tests on every push and PR.
 - **18 browser tests** (`tests/e2e`, a second CI job) run the real app in Chromium with sample feeds and a stand-in model. They cover keyboard use, Analyze, Escape, ✨ Ask, Follow, offline mode, 5 screen widths, zero Content Security Policy violations, and an **axe** accessibility check in light and dark mode. The first run found white-on-indigo buttons at 4.46:1 contrast (fixed to 6.3:1). CI's slower browser also caught a race: the 🔔 bell appeared only after the server answered. Adding the Blindspots page made axe catch a page note at 4.3:1 contrast.
 - **Per-feed health:** `/api/status?check=1` reports every feed's last fetch. This confirmed that Business Standard returns 403 to Vercel's servers, so it was swapped for BusinessLine instead of failing silently forever. It also showed that Indian Express and Times of India feeds carry no summary in any field, so a summary-less story never leads its group: a sibling with a summary leads, and borrows the photo.
 - **Live smoke check** (`scripts/smoke_check.py`, scheduled every 6 h and after each production deploy) tests the deployed site on *today's* news, which no fixture can. It checks:
@@ -200,6 +200,6 @@ The project uses three different approaches, and the choice for each is the poin
 | Sources | 12 publishers (5 global, 7 Indian), 42 feeds across 13 sections + GDELT worldwide search |
 | Clustering cost | ~**30 ms** cold / 11 ms warm, worst case per page |
 | AI calls per analysis | **1** with a key, **0** without; cached 24 h |
-| Tests | **325** pytest + **7** Node + **18** browser (Chromium, axe), no network |
+| Tests | **328** pytest + **7** Node + **18** browser (Chromium, axe), no network |
 | Function runs per page view | **1** (was ~11 before static files moved to the CDN) |
 | On-device model | all-MiniLM-L6-v2 (quantised), ~23 MB once, cached |

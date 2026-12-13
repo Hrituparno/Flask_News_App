@@ -276,6 +276,12 @@ def test_football_clubs_are_not_people():
     assert not [n for n, k in quiz.name_spans("Arsenal beat Man Utd as Arteta praises defence") if k == "person"]
 
 
+@pytest.mark.parametrize("title", ["Over 1,000 people stranded at Zoji La rescued", "Snow shuts Rohtang Pass again",
+                                   "Traffic curbs on Marine Drive for parade"])
+def test_place_names_are_not_people(title):
+    assert not [n for n, k in quiz.name_spans(title) if k == "person"]
+
+
 def test_people_options_come_from_the_same_side_of_the_news():
     import random
     day = DAY + [

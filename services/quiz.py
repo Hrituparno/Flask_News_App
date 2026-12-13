@@ -82,7 +82,11 @@ NOT_PERSON = {"Bank", "Court", "Committee", "Ministry", "Party", "Council", "Com
               "Exchange", "Market", "Index", "Policy", "Report", "Survey", "Summit", "Forum", "Week", "Year",
               "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
               "November", "December", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
-              "Utd", "United", "City", "FC", "Club", "Rovers", "Wanderers", "Athletic", "Real", "Interview"}
+              "Utd", "United", "City", "FC", "Club", "Rovers", "Wanderers", "Athletic", "Real", "Interview",
+              # places that look like names: Zoji La (a pass), Rohtang Pass, Marine Drive
+              "La", "Pass", "Valley", "Lake", "Hills", "Ghat", "Ghats", "Fort", "Temple", "Bridge", "Highway",
+              "Expressway", "Port", "Island", "Islands", "Bay", "Peak", "Tunnel", "Dam", "Park", "Reserve",
+              "Sanctuary", "Nagar", "Road", "Marg", "Drive", "Beach", "Falls", "Glacier"}
 
 # Named measures: a percentage near one of these becomes a "rate" question.
 MEASURES = [

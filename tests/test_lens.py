@@ -196,7 +196,7 @@ def test_domestic_story_stays_a_blindspot_beside_unrelated_world_news():
 
 
 def test_old_reports_do_not_count_as_coverage():
-    stale = dict(BBC_TARIFFS, _ts=BBC_TARIFFS["_ts"] - 5 * 86400)
+    stale = dict(BBC_TARIFFS, _ts=BBC_TARIFFS["_ts"] - 9 * 86400)
     assert lens.lens(GOYAL_ANGLE, pool=GOYAL_ANGLE + [stale])["blindspot"] == "india"
 
 
@@ -260,12 +260,34 @@ def test_rbi_is_never_merged_with_the_bank_of_england():
         art("The Economic Times", "RBI raises repo rate, signals more hikes as inflation bites", "Rates rise."),
     ]
     boe = art("BBC News", "Bank of England hikes interest rate to fight inflation", "Rates rise by 25 basis points.")
-    # Same words, different central bank. Even when every word is rare in the pool,
-    # international coverage of an Indian story must share a name.
-    pool = rbi + [boe]
+    # Same words, different central bank. On a real day other reports use them too.
+    others = [art("BusinessLine", "Bond yields rise 5 basis points ahead of policy", "Rates and inflation in focus."),
+              art("NPR", "Fed signals rate hike to fight sticky inflation", "Markets rise."),
+              art("The Guardian", "ECB holds rates as inflation eases", "Analysts expect a hike of 25 basis points.")]
+    pool = rbi + [boe] + others
     assert lens.lens(rbi, pool=pool)["blindspot"] == "india"
 
 
 def test_indian_ocean_is_not_india():
     assert not lens.about_india([{"title": "Tropical cyclone in Indian Ocean makes meteorological history"}])
     assert lens.about_india([{"title": "Elephants join search for Indian tiger"}])
+
+
+def test_a_running_story_covered_days_earlier_counts():
+    # BBC covered the tiger hunt on 10 Dec; Indian outlets cover the recapture on 13 Dec.
+    india = [
+        art("The Indian Express", "Man-eating tiger that escaped from zoo near Chennai caught after 8 days",
+            "The tiger escaped from the Vandalur centre.", "2026-12-13T00:44:23Z"),
+        art("The Hindu", "Escaped man-eating tiger recaptured near Vandalur zoo in Chennai",
+            "The tiger escaped on December 5.", "2026-12-13T08:19:03Z"),
+    ]
+    spread = lens.lens(india, pool=india + TIGER_WORLD)
+    # The Guardian shares man-eating/escaped/zoo/tiger; BBC's "Indian tiger on the loose" only "tiger".
+    assert spread.get("elsewhere") == ["The Guardian"] and "blindspot" not in spread
+
+
+def test_stale_groups_are_not_judged():
+    # Newest news in the pool is 13 Dec; a group last reported on 9-10 Dec is too old to call one-sided.
+    newer = art("Mint", "Sensex closes higher", "", "2026-12-13T09:00:00Z")
+    spread = lens.lens(TIGER_WORLD, pool=TIGER_WORLD + [newer])
+    assert spread["kind"] == "world" and "blindspot" not in spread

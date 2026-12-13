@@ -59,7 +59,12 @@ def about_india(members):
     return any(_INDIA.search(f"{m.get('title') or ''} {m.get('description') or ''}") for m in members)
 
 
-MAX_GAP_SECONDS = 48 * 3600
+# The other side's report may be days older: a running story (an 8-day tiger hunt)
+# covered earlier still counts as covered.
+COVERAGE_WINDOW_SECONDS = 7 * 86400
+# Only fresh groups can be blindspots. Busy Indian feeds scroll past a story within
+# a day or two, so an older group would be judged against feeds that no longer show it.
+FRESH_SECONDS = 36 * 3600
 
 
 # Names in almost every India story: sharing them says nothing about the event.
@@ -86,12 +91,12 @@ def _event_words(article):
     return article["_ev"]
 
 
-RARE_WORD_MAX_DF = 6   # an event word in <= 6 of today's reports is distinctive (tiger), not common (rate)
+RARE_PER_REPORTS = 300   # "rare" = used by at most 1 other report per 300 today (2 in a 600-story pool)
 
 
 def word_df(pool):
     """How many reports in the pool use each event word (like IDF in search ranking)."""
-    df = {}
+    df = {None: len(pool)}   # the pool size rides along under the None key
     for a in pool:
         if a.get("_sig"):
             for w in _event_words(a):
@@ -104,22 +109,23 @@ def _specific(names):
     return {e for e in names if not e[0].isdigit() and e not in GENERIC_NAMES}
 
 
-def _covers_event(members, other, union_entities, union_events, df, side):
+def _covers_event(members, other, union_entities, union_events, df):
     """Does `other` (from the other side) report the same wider event as the group?
 
     The more specific names two reports share, the fewer event words they need:
       2+ names (Canada, Carney)  + 2+ event words
       1 name   (Canada)          + 3+ event words (deal, tariff, negotiation)
-      no names                   + 4+ event words, 2+ of them rare today (tiger, zoo),
-                                   and only when looking for *Indian* coverage
-    International outlets describe Indian events loosely ("a zoo in southern India")
-    while Indian outlets use local names ("Vandalur"), so a names-free match is
-    fair in that direction. The other way round it is not: "RBI hikes rates" and
-    "Bank of England hikes rates" share every word but the names.
+      no names                   + 4+ event words that almost no other report uses today
+                                   (tiger, zoo, escaped, man-eating)
+    Without shared names the words must be rare, or "RBI hikes rates to fight
+    inflation" would match "Bank of England hikes rates to fight inflation":
+    on any day, many other reports say rate, hike and inflation. International
+    outlets often name no local places ("a zoo in southern India" vs "Vandalur"),
+    which is why the names-free rule exists at all.
     """
     if not other.get("_sig"):
         return False
-    if other.get("_ts") and not any(abs(other["_ts"] - m.get("_ts", other["_ts"])) <= MAX_GAP_SECONDS
+    if other.get("_ts") and not any(abs(other["_ts"] - m.get("_ts", other["_ts"])) <= COVERAGE_WINDOW_SECONDS
                                     for m in members):
         return False
     names = len(_specific(other["_sig"][2]) & union_entities)
@@ -128,7 +134,10 @@ def _covers_event(members, other, union_entities, union_events, df, side):
         return len(words) >= 2
     if names == 1:
         return len(words) >= 3
-    return side == "india" and len(words) >= 4 and sum(df.get(w, 0) <= RARE_WORD_MAX_DF for w in words) >= 2
+    def used_elsewhere(w):   # reports using `w` other than this group and `other`
+        return df.get(w, 0) - sum(w in _event_words(m) for m in members if m.get("_sig")) - 1
+    limit = max(1, df.get(None, 0) // RARE_PER_REPORTS)
+    return sum(used_elsewhere(w) <= limit for w in words) >= 4
 
 
 def covered_elsewhere(members, pool, side, df=None):
@@ -144,7 +153,7 @@ def covered_elsewhere(members, pool, side, df=None):
     for other in pool:
         name = other["source"]["name"]
         if origin(name) == side and name not in found and _covers_event(members, other, union_entities,
-                                                                        union_events, df, side):
+                                                                        union_events, df):
             found.add(name)
     return sorted(found)
 
@@ -156,6 +165,9 @@ def lens(members, pool=(), df=None):
         return None
     kind = "both" if india and world else ("india" if india else "world")
     out = {"india": india, "world": world, "kind": kind}
+    newest_seen = max((a.get("_ts", 0) for a in pool), default=0)
+    if newest_seen and max(m.get("_ts", 0) for m in members) < newest_seen - FRESH_SECONDS:
+        return out   # too old to judge: the other side's feeds may have scrolled past it
     if kind == "india" and len(india) >= 2:
         side = "world"
     elif kind == "world" and len(world) >= 2 and about_india(members):

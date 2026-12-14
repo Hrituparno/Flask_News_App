@@ -1644,3 +1644,39 @@ button.cov-bar:focus-visible { outline: 2px solid var(--sea); outline-offset: 3p
 @media (prefers-reduced-motion: reduce) { .mood-track i { transition: none; } }
 
 .modal-content a:not(.btn), .site-footer a, .btn-link { color: var(--sea); }
+
+/* ------------------------------------------------ icons (one line set, see base.html) */
+.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
+.btn:has(> .ic) { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.btn-ask-ai .ic, .btn-ask-ai .ic * { fill: currentColor; stroke: none; }
+.news-card .bookmark-btn { color: var(--muted); }
+.news-card .bookmark-btn:hover { color: var(--ink); border-color: var(--ink-2); }
+.news-card .bookmark-btn[aria-pressed="true"], .news-card .bookmark-btn.active { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.bookmark-btn[aria-pressed="true"] .ic, .bookmark-btn.active .ic, #modalBookmarkBtn.active .ic { fill: currentColor; }
+#theme-icon .ic { width: 1.25em; height: 1.25em; }
+
+/* the Blindspots tab carries a tiny bar with the gap */
+.gap-glyph { display: inline-flex; align-items: center; gap: 2px; margin-right: 0.45rem; vertical-align: 0.05em; }
+.gap-glyph i { display: block; width: 6px; height: 6px; border-radius: 1.5px; background: var(--saffron); }
+.gap-glyph b { display: block; width: 1.5px; height: 10px; background: var(--ink-2); margin: 0 1px; }
+.gap-glyph i.g { width: 9px; background: none; border: 1.2px dashed var(--muted); }
+
+/* lead story: the headline sits level with the photo, not at its top edge */
+@media (min-width: 768px) { .card-lead { align-items: center; } }
+
+/* footer: brand and the colour key on the left, credits on the right */
+.site-footer { border-top: 1px solid var(--line); padding: 2.5rem 0 3rem; margin-top: 3rem; }
+.footer-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 1.5rem 3rem; align-items: start; }
+.footer-brand { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.6rem; font-family: var(--font-display);
+  font-stretch: 80%; font-weight: 800; font-size: 1.5rem; color: var(--ink); }
+.footer-key { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin: 0; font-size: 0.88rem; color: var(--muted); }
+.footer-key span { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+.footer-key span + span, .footer-key .key-world, .footer-key .key-gap { margin-left: 0.5rem; }
+.key-in { background: var(--saffron); }
+.key-world { background: var(--sea); }
+.footer-key .key-gap { width: 20px; border: 1.5px dashed var(--muted); }
+.footer-note { margin: 0; font-size: 0.9rem; line-height: 1.6; color: var(--muted); }
+@media (max-width: 767.98px) { .footer-grid { grid-template-columns: minmax(0, 1fr); } }
+.btn-ask-ai .ic { width: 1.3em; height: 1.3em; }
+@media (min-width: 768px) { .navbar .btn.d-md-block:has(> .ic) { display: inline-flex !important; } }

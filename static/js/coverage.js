@@ -48,7 +48,7 @@
         ? 'Different values that can both be true (e.g. “at least 1,300” and “1,770”). Counts often rise as a story develops.'
         : 'Every outlet reports compatible figures.';
     return `<div class="numbers-check">
-      <div class="coverage-subhead">🔢 Numbers check</div>
+      <div class="coverage-subhead">Numbers check</div>
       ${rows}
       <p class="ai-meta mb-0">${note} Figures are copied from each outlet's headline and summary, never generated.</p>
     </div>`;
@@ -57,7 +57,7 @@
   function wordChoiceHtml(groups) {
     if (!groups?.length) return '';
     return `<div class="word-choice">
-      <div class="coverage-subhead">🔍 Word choice</div>
+      <div class="coverage-subhead">Word choice</div>
       ${groups.map((g) => `<div class="word-choice-row"><span class="word-choice-label">${esc(g.label)}</span>
         ${g.choices.map((c) => `<span class="word-choice-item"><span>${esc(c.source)}</span>
           ${c.words.map((w) => `<q>${esc(w)}</q>`).join(' ')}</span>`).join('')}</div>`).join('')}
@@ -82,7 +82,7 @@
       : lens?.elsewhere?.length ? `${lens.kind === 'india' ? 'International' : 'Indian'} outlets covered the wider story: ${
         lens.elsewhere.join(', ')}.` : '');
     return `<div class="lens-box">
-      <div class="coverage-subhead">🔦 Coverage lens</div>
+      <div class="coverage-subhead">Coverage lens</div>
       ${lens ? `<div class="lens-groups">
         <div class="lens-group"><span class="lens-label">Indian outlets</span>${names(lens.india)}</div>
         <div class="lens-group"><span class="lens-label">International</span>${names(lens.world)}</div>
@@ -109,7 +109,7 @@
     box.hidden = false;
     box.innerHTML = `
       <div class="coverage-head">
-        <span class="coverage-kicker">🗞️ Compare coverage · ${versions.length} outlets</span>
+        <span class="coverage-kicker">Compare coverage · ${versions.length} outlets</span>
         ${shared.length ? `<span class="coverage-common">All mention: ${shared.map((w) => `<span>${esc(w)}</span>`).join('')}</span>` : ''}
       </div>
       ${lensHtml(article.lens, article.first)}

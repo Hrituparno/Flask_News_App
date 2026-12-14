@@ -207,7 +207,7 @@ def test_current_affairs_page(client):
 
 def test_nav_links_to_current_affairs():
     html = webapp.app.test_client().get("/bookmarks").get_data(as_text=True)
-    assert 'href="/current-affairs"' in html and "🎯 Current Affairs" in html
+    assert 'href="/current-affairs"' in html and ">Current Affairs</a>" in html
 
 
 def test_api_glossary(client):

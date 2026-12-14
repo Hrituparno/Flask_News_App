@@ -63,7 +63,7 @@
     if (!btn || !art) return;
     const on = isFollowing(art);
     btn.classList.toggle('active', on);
-    btn.textContent = on ? '🔔 Following' : '🔔 Follow';
+    btn.lastElementChild.textContent = on ? 'Following' : 'Follow';
     btn.title = on ? 'Stop following this story' : 'Get new reports and changed figures for this story';
   }
 
@@ -97,7 +97,7 @@
       if (r) markRead(id, r, { silent: true });
     } catch { /* the next background check will set the baseline */ }
     updateBadge();
-    toast('Following. 🔔 shows new reports and changed figures.', false);
+    toast('Following. The bell at the top shows new reports and changed figures.', false);
   }
 
   function markRead(id, r = results.get(id), { silent = false } = {}) {
@@ -120,7 +120,7 @@
     if (!body) return;
     const list = follows();
     if (!list.length) {
-      body.innerHTML = '<p class="sem-empty">You aren\'t following any stories. Open a story and tap 🔔 Follow.</p>';
+      body.innerHTML = '<p class="sem-empty">You aren\'t following any stories. Open a story and tap Follow.</p>';
       return;
     }
     body.innerHTML = list.map((f) => {

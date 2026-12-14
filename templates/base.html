@@ -36,6 +36,17 @@
 </head>
 
 <body data-category="{{ current_category or 'top' }}" data-ai="{{ '1' if ai_enabled else '0' }}">
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-ask" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+    <symbol id="i-listen" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4L12 18.4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></symbol>
+  </svg>
+
   <script>if (document.documentElement.classList.contains('pre-dark')) document.body.classList.add('dark-mode');</script>
 
   <nav class="navbar glass sticky-top">
@@ -56,23 +67,23 @@
 
         <button class="btn btn-sm btn-premium btn-follow" type="button" data-follow="open" hidden
           title="Stories you follow: new reports and changed figures" aria-label="Followed stories">
-          🔔<span class="follow-count" hidden></span>
+          <svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="follow-count" hidden></span>
         </button>
 
         <button class="btn btn-sm btn-premium btn-ask-ai" type="button" data-semantic="open"
           title="Ask today's news: AI that runs on your device" aria-label="Ask today's news">
-          ✨<span class="d-none d-md-inline ms-1">Ask</span>
+          <svg class="ic" aria-hidden="true"><use href="#i-ask"/></svg><span class="d-none d-md-inline">Ask</span>
         </button>
 
         <button class="btn btn-sm btn-premium btn-commute" type="button" data-commute="open" title="Commute Mode: listen to your news" aria-label="Commute Mode: listen to your news">
-          🎧<span class="d-none d-md-inline ms-1">Commute</span>
+          <svg class="ic" aria-hidden="true"><use href="#i-listen"/></svg><span class="d-none d-md-inline">Commute</span>
         </button>
 
         <button class="btn btn-sm btn-premium d-none d-md-block" type="button" data-nav="bookmarks" title="Your offline reading list">
-          🔖 Saved <span class="saved-count" hidden></span>
+          <svg class="ic" aria-hidden="true"><use href="#i-save"/></svg><span>Saved</span> <span class="saved-count" hidden></span>
         </button>
 
-        <button class="btn btn-sm btn-premium" type="button" id="theme-icon" aria-label="Toggle dark mode">🌙</button>
+        <button class="btn btn-sm btn-premium" type="button" id="theme-icon" aria-label="Toggle dark mode"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
       </div>
     </div>
   </nav>
@@ -83,10 +94,10 @@
         {% for key, label in topics %}
         <a href="{{ url_for('home', category=key) }}" data-category="{{ key }}"
           class="category-link {{ 'lens-link' if key == 'blindspots' }} {{ 'active' if current_category == key }}"
-          {% if key == 'blindspots' %}title="Stories only Indian outlets, or only international outlets, covered"{% endif %}>{{ '🔦 ' if key == 'blindspots' }}{{ label }}</a>
+          {% if key == 'blindspots' %}title="Stories only Indian outlets, or only international outlets, covered"{% endif %}>{% if key == 'blindspots' %}<span class="gap-glyph" aria-hidden="true"><i></i><i></i><b></b><i class="g"></i></span>{% endif %}{{ label }}</a>
         {% if key == 'blindspots' %}
         <a href="/current-affairs" class="category-link ca-link {{ 'active' if current_category == 'current-affairs' }}"
-          title="Today's quiz and glossary, built from the day's news">🎯 Current Affairs</a>
+          title="Today's quiz and glossary, built from the day's news">Current Affairs</a>
         {% endif %}
         {% endfor %}
         <span class="category-divider" aria-hidden="true">🌍</span>
@@ -94,7 +105,7 @@
         <a href="{{ url_for('home', category=key) }}" data-category="{{ key }}"
           class="category-link region-link {{ 'active' if current_category == key }}">{{ label }}</a>
         {% endfor %}
-        <a href="{{ url_for('bookmarks') }}" class="category-link d-md-none" data-nav="bookmarks">🔖 Saved <span class="saved-count" hidden></span></a>
+        <a href="{{ url_for('bookmarks') }}" class="category-link d-md-none" data-nav="bookmarks"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg><span>Saved</span> <span class="saved-count" hidden></span></a>
       </div>
     </div>
   </div>
@@ -109,7 +120,7 @@
       <div class="modal-content glass sem-modal">
         <div class="modal-header border-0 pb-0">
           <div>
-            <h5 class="modal-title fw-bold" id="semTitle">✨ Ask today's news</h5>
+            <h5 class="modal-title fw-bold" id="semTitle">Ask today's news</h5>
             <p class="ai-meta mb-0">Finds stories by meaning, not just matching words: “rate hike” finds “RBI raises repo rate”.
               The AI runs on your device. The first use downloads a small model (<span id="semModelSize">23 MB</span>), then it's cached.</p>
           </div>
@@ -143,7 +154,7 @@
       <div class="modal-content glass sem-modal">
         <div class="modal-header border-0 pb-0">
           <div>
-            <h5 class="modal-title fw-bold" id="followTitle">🔔 Stories you follow</h5>
+            <h5 class="modal-title fw-bold" id="followTitle">Stories you follow</h5>
             <p class="ai-meta mb-0">New reports since you last looked, and figures that changed.</p>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -178,7 +189,7 @@
           <section class="analysis-panel" aria-live="polite">
             <div id="analysisIntro" class="analysis-intro">
               <div>
-                <div class="analysis-kicker">🌐 360° Bias &amp; Context</div>
+                <div class="analysis-kicker">360° Bias &amp; Context</div>
                 {% if ai_enabled %}
                 <p class="small opacity-75 mb-0">One AI call: a 3-point summary, a clickbait check, the other side and the
                   missing context. Saved for 24 hours.</p>
@@ -188,7 +199,7 @@
                 {% endif %}
               </div>
               <button id="analyzeBtn" class="btn btn-ai px-3" type="button">
-                <span class="ai-spinner"></span><span class="btn-text">🔍 Analyze this story</span>
+                <span class="ai-spinner"></span><span class="btn-text">Analyze this story</span>
               </button>
             </div>
             <div id="analysisSkeleton" class="analysis-skeleton" hidden>
@@ -205,11 +216,11 @@
 
         <div class="modal-footer">
           <span id="modalTime" class="me-auto small opacity-50"></span>
-          <button id="modalShareBtn" class="btn btn-sm btn-glass" type="button" aria-label="Share this story" title="Share this story">🔗<span class="d-none d-sm-inline"> Share</span></button>
-          <button id="modalFollowBtn" class="btn btn-sm btn-glass" type="button">🔔 Follow</button>
-          <button id="modalBookmarkBtn" class="btn btn-sm btn-glass" type="button" aria-label="Save for offline reading">🔖 Save</button>
-          <button id="listenBtn" class="btn btn-sm btn-glass" type="button">🎧 Listen</button>
-          <button id="askBtn" class="btn btn-sm btn-ai px-3" type="button">💬 Ask <span id="askBtnCount"></span></button>
+          <button id="modalShareBtn" class="btn btn-sm btn-glass" type="button" aria-label="Share this story" title="Share this story"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span class="d-none d-sm-inline">Share</span></button>
+          <button id="modalFollowBtn" class="btn btn-sm btn-glass" type="button"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span>Follow</span></button>
+          <button id="modalBookmarkBtn" class="btn btn-sm btn-glass" type="button" aria-label="Save for offline reading"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg><span>Save</span></button>
+          <button id="listenBtn" class="btn btn-sm btn-glass" type="button"><svg class="ic" aria-hidden="true"><use href="#i-listen"/></svg><span>Listen</span></button>
+          <button id="askBtn" class="btn btn-sm btn-ai px-3" type="button"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg><span>Ask</span> <span id="askBtnCount"></span></button>
           <a id="modalUrl" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-premium">Read at source</a>
         </div>
 
@@ -217,7 +228,7 @@
         <aside id="chatDrawer" class="chat-drawer" aria-hidden="true" aria-label="Ask the Article">
           <header class="chat-head">
             <div class="min-w-0">
-              <div class="chat-kicker">💬 Ask the Article</div>
+              <div class="chat-kicker">Ask the Article</div>
               <div id="chatArticleTitle" class="chat-title"></div>
             </div>
             <button id="chatClear" class="btn btn-sm btn-link chat-clear" type="button" hidden>Clear</button>
@@ -226,15 +237,15 @@
           <div id="chatLog" class="chat-log" aria-live="polite"></div>
           <div class="chat-chips">
             {% if ai_enabled %}
-            <button class="chat-chip" type="button" data-q="Explain this like I'm 12.">🧒 Explain like I'm 12</button>
-            <button class="chat-chip" type="button" data-q="How does this affect the tech industry?">💻 Impact on tech</button>
-            <button class="chat-chip" type="button" data-q="Who is affected by this and how?">👥 Who's affected?</button>
-            <button class="chat-chip" type="button" data-q="What should I watch for next?">🔭 What's next?</button>
+            <button class="chat-chip" type="button" data-q="Explain this like I'm 12.">Explain like I'm 12</button>
+            <button class="chat-chip" type="button" data-q="How does this affect the tech industry?">Impact on tech</button>
+            <button class="chat-chip" type="button" data-q="Who is affected by this and how?">Who's affected?</button>
+            <button class="chat-chip" type="button" data-q="What should I watch for next?">What's next?</button>
             {% else %}
-            <button class="chat-chip" type="button" data-q="Summarise this story.">🧾 Summarise</button>
-            <button class="chat-chip" type="button" data-q="Who is quoted?">🗣️ Who's quoted?</button>
-            <button class="chat-chip" type="button" data-q="What are the key numbers?">🔢 Key numbers</button>
-            <button class="chat-chip" type="button" data-q="What should I watch for next?">🔭 What's next?</button>
+            <button class="chat-chip" type="button" data-q="Summarise this story.">Summarise</button>
+            <button class="chat-chip" type="button" data-q="Who is quoted?">Who's quoted?</button>
+            <button class="chat-chip" type="button" data-q="What are the key numbers?">Key numbers</button>
+            <button class="chat-chip" type="button" data-q="What should I watch for next?">What's next?</button>
             {% endif %}
           </div>
           <form id="chatForm" class="chat-form">
@@ -266,7 +277,7 @@
     </div>
     <div class="cm-start">
       <button class="btn btn-sm btn-ai px-3" type="button" data-commute="top">▶ This feed</button>
-      <button class="btn btn-sm btn-glass px-3" type="button" data-commute="saved">🔖 Saved stories <span id="cmSavedCount"></span></button>
+      <button class="btn btn-sm btn-glass px-3" type="button" data-commute="saved">Saved stories <span id="cmSavedCount"></span></button>
       <span class="small opacity-50 align-self-center">Free on-device voice · no data used for audio</span>
     </div>
     <div class="cm-extra">
@@ -285,11 +296,16 @@
     <span id="error-message"></span>
   </div>
 
-  <footer class="py-5 mt-auto border-top site-footer">
-    <div class="container text-center">
-      <p class="mb-2 fw-bold">NewsFlash X</p>
-      <p class="small opacity-50 mb-0">Headlines from BBC, Al Jazeera, DW, NPR, The Guardian, The Hindu, The Indian Express, Hindustan Times, Times of India, Mint, The Economic Times &amp; BusinessLine via their public RSS feeds. Stories
-        belong to their publishers: tap through to read them in full.</p>
+  <footer class="mt-auto site-footer">
+    <div class="container footer-grid">
+      <div>
+        <p class="footer-brand"><svg class="logo-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+            <rect x="2" y="9" width="5" height="10" rx="1.5" class="lm-in"/><rect x="9" y="5" width="5" height="18" rx="1.5" class="lm-in"/>
+            <rect x="16" y="11" width="1.6" height="6" rx=".8" class="lm-notch"/><rect x="20" y="7" width="5" height="14" rx="1.5" class="lm-world"/>
+          </svg>NewsFlash</p>
+        <p class="footer-key"><span class="key-in"></span>Indian outlets <span class="key-world"></span>International <span class="key-gap"></span>Not covered</p>
+      </div>
+      <p class="footer-note">Headlines from BBC, Al Jazeera, DW, NPR, The Guardian, The Hindu, The Indian Express, Hindustan Times, Times of India, Mint, The Economic Times &amp; BusinessLine via their public RSS feeds. Stories belong to their publishers: tap through to read them in full.</p>
     </div>
   </footer>
 

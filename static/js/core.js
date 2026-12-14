@@ -165,7 +165,7 @@
   function applyTheme() {
     document.body.classList.toggle('dark-mode', state.theme === 'dark');
     const btn = document.getElementById('theme-icon');
-    if (btn) btn.textContent = state.theme === 'dark' ? '☀️' : '🌙';
+    if (btn) btn.innerHTML = `<svg class="ic" aria-hidden="true"><use href="#i-${state.theme === 'dark' ? 'sun' : 'moon'}"/></svg>`;
   }
   function toggleTheme() {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -197,7 +197,7 @@
     if (mb && state.current) {
       const on = isBookmarked(state.current.url);
       mb.classList.toggle('active', on);
-      mb.textContent = on ? '✓ Saved' : '🔖 Save';
+      mb.lastElementChild.textContent = on ? 'Saved' : 'Save';
     }
     document.querySelectorAll('.saved-count').forEach((el) => {
       el.textContent = state.bookmarks.length || '';
@@ -321,7 +321,7 @@
              ${variant === 'lead' ? 'fetchpriority="high"' : 'loading="lazy"'} width="800" height="450">
       </figure>`;
     const actions = `<div class="card-actions">
-        <button class="bookmark-btn" type="button" aria-label="Save story for offline reading" aria-pressed="false">🔖</button>
+        <button class="bookmark-btn" type="button" aria-label="Save story for offline reading" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg></button>
         <button class="card-analyze" data-action="analyze" type="button" aria-label="Analyze: ${esc(art.title || 'this story')}">Analyze</button>
       </div>`;
     const heading = variant === 'lead' ? 'h2' : 'h3';
@@ -439,7 +439,7 @@
       grid.appendChild(frag);
     } else {
       const msg = state.view === 'bookmarks'
-        ? ['No saved stories yet', 'Tap 🔖 on any story to build your Commute playlist.']
+        ? ['No saved stories yet', 'Tap the save button on any story to build your Commute playlist.']
         : state.constructive && state.feed.length
           ? ['Nothing constructive here right now', 'Try Science or Technology, or switch the 🌱 filter off.']
           : ['Feed quiet', 'No stories found. Try another section or search.'];

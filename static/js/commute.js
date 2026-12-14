@@ -86,7 +86,7 @@
   function start(articles, label) {
     if (!synth) { toast('Audio isn’t available in this browser. Try Chrome, Edge or Safari.', false); return; }
     if (!articles.length) {
-      toast(label === 'saved' ? 'No saved stories yet. Bookmark a few with 🔖 first.' : 'No stories on screen to play.');
+      toast(label === 'saved' ? 'No saved stories yet. Save a few first.' : 'No stories on screen to play.');
       return;
     }
     stop(false);

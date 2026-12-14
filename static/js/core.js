@@ -33,20 +33,6 @@
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
   };
 
-  // Placeholder: a soft gradient whose hue is derived from the source name,
-  // so image-less stories still look intentional and vary across the grid.
-  const placeholderCache = {};
-  const placeholder = (seed = 'NewsFlash') => {
-    if (placeholderCache[seed]) return placeholderCache[seed];
-    const h = parseInt(hash(seed), 36) % 360;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450">
-      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="hsl(${h},70%,58%)"/><stop offset="1" stop-color="hsl(${(h + 50) % 360},65%,45%)"/></linearGradient></defs>
-      <rect width="800" height="450" fill="url(#g)"/>
-      <circle cx="660" cy="80" r="160" fill="rgba(255,255,255,.10)"/><circle cx="120" cy="400" r="120" fill="rgba(255,255,255,.07)"/></svg>`;
-    return (placeholderCache[seed] = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg));
-  };
-
   const timeAgo = (dateString) => {
     if (!dateString) return 'Recently';
     const seconds = Math.floor((Date.now() - new Date(dateString)) / 1000);
@@ -221,30 +207,24 @@
 
   // ------------------------------------------------------- chips on cards
   const BAIT_CLASS = { Low: 'bait-low', Medium: 'bait-med', High: 'bait-high' };
+  // The coverage bar already shows who covered a story and any blindspot, so
+  // the chips left are things the bar can't say, in plain coloured text.
   function decorateCard(card) {
     const art = card._article;
     const chips = card.querySelector('.card-chips');
     if (!art || !chips) return;
     const a = getAnalysis(art.url);
     const parts = [];
-    if (art.sources_count > 1) {
-      parts.push(`<button type="button" class="chip chip-coverage" data-action="coverage"
-        title="Compare how ${art.sources_count} outlets cover this story">🗞️ Covered by ${art.sources_count} sources</button>`);
+    const numbers = art.compare?.numbers;
+    if (numbers?.status === 'conflict' || numbers?.status === 'varies') {
+      const figs = [...new Set((numbers.metrics?.[0]?.reports || []).map((r) => r.figure))].slice(0, 3);
+      const verb = numbers.status === 'conflict' ? 'Figures differ' : 'Figures vary';
+      parts.push(`<button type="button" class="chip chip-figures ${numbers.status === 'conflict' ? 'is-conflict' : ''}" data-action="coverage"
+        title="Outlets report different figures for this story">${verb}${figs.length > 1 ? `: ${esc(figs.join(' vs '))}` : ''}</button>`);
     }
-    const spot = art.lens?.blindspot;
-    if (spot) {
-      parts.push(`<button type="button" class="chip chip-lens" data-action="coverage"
-        title="${spot === 'india' ? 'No international outlet has this story' : 'No Indian outlet has this India story'}">🔦 ${
-        spot === 'india' ? 'Only Indian outlets' : 'Only international outlets'}</button>`);
-    }
-    const figures = art.compare?.numbers?.status;
-    if (figures === 'conflict' || figures === 'varies') {
-      parts.push(`<button type="button" class="chip chip-figures ${figures === 'conflict' ? 'is-conflict' : ''}" data-action="coverage"
-        title="Outlets report different figures for this story">🔢 ${figures === 'conflict' ? 'Figures conflict' : 'Figures vary'}</button>`);
-    }
-    if (art.mood?.label === 'constructive') parts.push('<span class="chip chip-constructive">🌱 Constructive</span>');
-    if (a?.clickbait) parts.push(`<span class="chip ${BAIT_CLASS[a.clickbait] || ''}">🎣 ${esc(a.clickbait)} clickbait</span>`);
-    if (state.view === 'bookmarks' && getSaved(art.url)?.text) parts.push('<span class="chip chip-offline">📴 Offline</span>');
+    if (art.mood?.label === 'constructive') parts.push('<span class="chip chip-constructive">Constructive</span>');
+    if (a?.clickbait) parts.push(`<span class="chip ${BAIT_CLASS[a.clickbait] || ''}">${esc(a.clickbait)} clickbait</span>`);
+    if (state.view === 'bookmarks' && getSaved(art.url)?.text) parts.push('<span class="chip chip-offline">Saved offline</span>');
     chips.innerHTML = parts.join('');
     chips.hidden = !parts.length;
   }
@@ -253,7 +233,7 @@
   // ------------------------------------------- lead photos for image-less stories
   // Some feeds (Al Jazeera, a few DW items) carry no image. When such a card
   // nears the viewport we ask /api/image for the article's og:image (CDN-cached
-  // for a day). The tinted placeholder stays until the photo has fully loaded.
+  // for a day). The card stays text-only until the photo has fully loaded.
   const imageMemo = new Map();      // url -> image url | null (this session)
   const imageQueue = [];
   let imageActive = 0;
@@ -296,73 +276,95 @@
     : null;
 
   // -------------------------------------------------------------- rendering
-  function cardInner(art, featured) {
-    const fallback = placeholder(art.source?.name);
-    const img = safeUrl(art.urlToImage) || fallback;
-    const imageBlock = `
-      <div class="news-image-wrapper ${featured ? 'h-100' : ''}">
-        <button class="bookmark-btn" type="button" aria-label="Save story for offline reading" aria-pressed="false">🔖</button>
-        <img src="${esc(img)}" class="news-image" alt="" decoding="async"
-             ${featured ? 'fetchpriority="high"' : 'loading="lazy"'} width="800" height="450">
-        <span class="card-badge">${esc(art.source?.name || 'News')}</span>
-        ${featured ? '<span class="trending-badge">Top Story</span>' : ''}
-        <div class="card-chips" hidden></div>
-      </div>`;
-    const analyzeBtn = `<button class="btn btn-sm btn-ai w-100 py-2" data-action="analyze" type="button" aria-label="Analyze: ${esc(art.title || 'this story')}">🔍 Analyze</button>`;
-    if (featured) {
-      return `${imageBlock}
-        <div class="featured-content">
-          <h2 class="display-5 fw-bold mb-3"><button type="button" class="card-open">${esc(art.title)}</button></h2>
-          <p class="opacity-75 mb-4 fs-5 d-none d-md-block">${esc(art.description || '')}</p>
-          <div class="d-flex justify-content-between align-items-center gap-3">
-            <span class="small opacity-75">${esc(timeAgo(art.publishedAt))}</span>
-            <div class="d-flex gap-2 featured-actions">${analyzeBtn}<span class="btn btn-premium">Read</span></div>
-          </div>
-        </div>`;
+  /* The coverage bar: one segment per outlet that reported the story, Indian
+   * outlets (saffron) left of the notch, international (sea blue) right of it.
+   * A side nobody covered is a dashed gap, so a blindspot shows at a glance.
+   * It is the app's signature: data, not decoration (services/lens.py). */
+  function coverageBar(art) {
+    const lens = art.lens || {};
+    const india = lens.india || [];
+    const world = lens.world || [];
+    const n = Math.max(art.sources_count || 1, india.length + world.length, 1);
+    const other = Math.max(0, n - india.length - world.length);   // outlets we don't tag (e.g. GDELT)
+    const seg = (cls, name) => `<i class="seg ${cls}" title="${esc(name)}"></i>`;
+    const side = (names, cls, empty) => (names.length
+      ? names.map((x) => seg(cls, x)).join('')
+      : (empty ? `<i class="seg seg-gap" title="${empty}"></i>` : ''));
+    const spot = lens.blindspot;
+    let label;
+    if (spot === 'india') label = 'Only Indian outlets';
+    else if (spot === 'world') label = 'Only international outlets';
+    else if (india.length && world.length) label = `${india.length} Indian, ${world.length} international`;
+    else if (n > 1) label = `${n} outlets`;
+    else label = `${esc(art.source?.name || 'One outlet')} only`;
+    const bar = `<span class="cov-track" aria-hidden="true">${
+      side(india, 'seg-in', spot === 'world' ? 'No Indian outlet' : '')}<i class="cov-notch"></i>${
+      side(world, 'seg-world', spot === 'india' ? 'No international outlet' : '')}${
+      Array.from({ length: other }, () => seg('seg-other', 'Other outlet')).join('')}</span>`;
+    const names = [...india, ...world].join(', ') || art.source?.name || '';
+    if (n > 1 || spot) {
+      return `<button type="button" class="cov-bar ${spot ? 'chip-lens is-blindspot' : ''}" data-action="coverage"
+        aria-label="${esc(label)}: ${esc(names)}. Compare their coverage">${bar}<span class="cov-label">${label}</span></button>`;
     }
-    return `${imageBlock}
-      <div class="card-body p-4 d-flex flex-column">
-        <h5 class="card-title"><button type="button" class="card-open">${esc(art.title)}</button></h5>
-        <p class="card-text mb-4">${esc(art.description || '')}</p>
-        <div class="mt-auto">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <span class="small opacity-50">${esc(timeAgo(art.publishedAt))}</span>
-            <span class="btn btn-premium btn-sm">Read</span>
-          </div>${analyzeBtn}
-        </div>
-      </div>`;
+    return `<span class="cov-bar is-single">${bar}<span class="cov-label">${label}</span></span>`;
   }
 
-  function buildCard(art, { featured = false, idx = 0 } = {}) {
+  function metaLine(art) {
+    return `<p class="card-meta"><span class="card-source">${esc(art.source?.name || 'News')}</span>
+      <time datetime="${esc(art.publishedAt || '')}">${esc(timeAgo(art.publishedAt))}</time></p>`;
+  }
+
+  function cardInner(art, variant) {
+    const real = safeUrl(art.urlToImage);
+    const image = `<figure class="news-image-wrapper" ${real ? '' : 'data-empty'}>
+        <img src="${esc(real || '')}" class="news-image" alt="" decoding="async"
+             ${variant === 'lead' ? 'fetchpriority="high"' : 'loading="lazy"'} width="800" height="450">
+      </figure>`;
+    const actions = `<div class="card-actions">
+        <button class="bookmark-btn" type="button" aria-label="Save story for offline reading" aria-pressed="false">🔖</button>
+        <button class="card-analyze" data-action="analyze" type="button" aria-label="Analyze: ${esc(art.title || 'this story')}">Analyze</button>
+      </div>`;
+    const heading = variant === 'lead' ? 'h2' : 'h3';
+    const dek = variant === 'row' ? '' : `<p class="card-text">${esc(art.description || '')}</p>`;
+    return `
+      <div class="card-copy">
+        ${metaLine(art)}
+        <${heading} class="card-title"><button type="button" class="card-open">${esc(art.title)}</button></${heading}>
+        ${dek}
+        <div class="card-signals">${coverageBar(art)}<div class="card-chips" hidden></div></div>
+        ${actions}
+      </div>
+      ${image}`;
+  }
+
+  function buildCard(art, { variant = 'row', idx = 0 } = {}) {
     const card = document.createElement('article');
-    card.className = featured ? 'news-card featured-card' : 'news-card h-100';
+    card.className = `news-card card-${variant}${variant === 'lead' ? ' featured-card' : ''}`;
     // The headline is the keyboard/screen-reader control (a real <button>); a
-    // click anywhere on the card still opens it. A card that was itself a
-    // button nested the bookmark/analyze buttons inside another control.
-    card.innerHTML = cardInner(art, featured);
+    // click anywhere on the card still opens it.
+    card.innerHTML = cardInner(art, variant);
     card._article = art;
 
     const img = card.querySelector('.news-image');
-    const markLoaded = () => img.classList.add('loaded');
-    const usePlaceholder = () => { img.src = placeholder(art.source?.name); markLoaded(); };
-    // A "photo" under 40px is a tracking pixel or spacer the server didn't recognise.
-    const check = () => (img.naturalWidth && img.naturalWidth < 40 && !img.src.startsWith('data:') ? usePlaceholder() : markLoaded());
+    const fig = card.querySelector('.news-image-wrapper');
+    // No photo: the card is typographic. A photo that fails or is a tracking
+    // pixel leaves it that way instead of showing a placeholder.
+    const hide = () => { fig.setAttribute('data-empty', ''); img.removeAttribute('src'); };
+    const check = () => {
+      if (img.naturalWidth && img.naturalWidth < 40) hide();
+      else if (img.naturalWidth) { fig.removeAttribute('data-empty'); img.classList.add('loaded'); }
+    };
     img.addEventListener('load', check);
-    img.addEventListener('error', usePlaceholder, { once: true });
-    if (img.complete && img.naturalWidth) check();
+    img.addEventListener('error', () => { if (img.getAttribute('src')) hide(); });
+    if (!img.getAttribute('src')) img.removeAttribute('src');
+    else if (img.complete) check();
     if (!safeUrl(art.urlToImage) && !art.demo && imageObserver) imageObserver.observe(card);
     decorateCard(card);
 
     const wrap = document.createElement('div');
-    if (featured) {
-      wrap.className = 'row mb-5 fade-in-up';
-      wrap.innerHTML = '<div class="col-12"></div>';
-      wrap.firstChild.appendChild(card);
-    } else {
-      wrap.className = 'col-md-6 col-lg-4 mb-3 fade-in-up feed-col';
-      wrap.style.animationDelay = `${Math.min(idx, 9) * 0.04}s`;
-      wrap.appendChild(card);
-    }
+    wrap.className = `feed-item feed-${variant}`;
+    if (variant === 'row') wrap.classList.add('feed-col');
+    wrap.appendChild(card);
     return wrap;
   }
 
@@ -402,9 +404,12 @@
     const label = index >= 60 ? 'Upbeat' : index >= 45 ? 'Balanced' : index >= 30 ? 'Tense' : 'Heavy';
     el.querySelector('.mood-index').textContent = index;
     el.querySelector('.mood-label').textContent = label;
-    el.querySelector('.mood-needle').style.left = `${Math.max(3, Math.min(97, index))}%`;
+    const pct = (n) => `${(100 * n) / total}%`;
+    el.querySelector('.mood-c').style.width = pct(counts.constructive);
+    el.querySelector('.mood-n').style.width = pct(counts.neutral);
+    el.querySelector('.mood-h').style.width = pct(counts.heavy);
     el.querySelector('.mood-detail').textContent =
-      `🌱 ${counts.constructive} constructive · ⚖️ ${counts.neutral} neutral · ⛈️ ${counts.heavy} heavy`;
+      `${counts.constructive} constructive, ${counts.neutral} neutral, ${counts.heavy} heavy`;
     el.title = `Global Mood ${index}/100 across ${total} stories (keyword scoring, no AI)`;
   }
 
@@ -418,9 +423,19 @@
     grid.innerHTML = '';
 
     if (state.visible.length) {
-      hero.appendChild(buildCard(state.visible[0], { featured: true }));
+      hero.appendChild(buildCard(state.visible[0], { variant: 'lead' }));
       const frag = document.createDocumentFragment();
-      state.visible.slice(1).forEach((a, i) => frag.appendChild(buildCard(a, { idx: i })));
+      const seconds = document.createElement('div');
+      seconds.className = 'feed-seconds';
+      state.visible.slice(1, 3).forEach((a, i) => seconds.appendChild(buildCard(a, { variant: 'second', idx: i })));
+      if (seconds.childElementCount) frag.appendChild(seconds);
+      const rest = state.visible.slice(3);
+      if (rest.length) {
+        const list = document.createElement('div');
+        list.className = 'feed-list';
+        rest.forEach((a, i) => list.appendChild(buildCard(a, { variant: 'row', idx: i })));
+        frag.appendChild(list);
+      }
       grid.appendChild(frag);
     } else {
       const msg = state.view === 'bookmarks'
@@ -428,14 +443,14 @@
         : state.constructive && state.feed.length
           ? ['Nothing constructive here right now', 'Try Science or Technology, or switch the 🌱 filter off.']
           : ['Feed quiet', 'No stories found. Try another section or search.'];
-      grid.innerHTML = `<div class="col-12 text-center py-5 glass rounded-4" id="empty-state">
-        <h3 class="fw-bold">${msg[0]}</h3><p class="opacity-50 mb-0">${msg[1]}</p></div>`;
+      grid.innerHTML = `<div class="empty-state" id="empty-state">
+        <h3>${msg[0]}</h3><p>${msg[1]}</p></div>`;
     }
 
     const lm = document.getElementById('load-more-btn');
     if (lm) {
       lm.classList.toggle('d-none', !state.hasMore || state.view === 'bookmarks');
-      lm.disabled = false; lm.textContent = 'Discover More'; lm.classList.remove('opacity-50');
+      lm.disabled = false; lm.textContent = 'Load more stories'; lm.classList.remove('opacity-50');
     }
     document.querySelectorAll('.category-link').forEach((l) => {
       l.classList.toggle('active', state.view === 'feed' && l.dataset.category === state.category);
@@ -448,9 +463,11 @@
   function appendFeed(articles) {
     state.feed.push(...articles);
     const grid = document.getElementById('news-grid');
+    let list = grid.querySelector('.feed-list');
+    if (!list) { list = document.createElement('div'); list.className = 'feed-list'; grid.appendChild(list); }
     const frag = document.createDocumentFragment();
-    applyFilter(articles).forEach((a, i) => { state.visible.push(a); frag.appendChild(buildCard(a, { idx: i })); });
-    grid.appendChild(frag);
+    applyFilter(articles).forEach((a, i) => { state.visible.push(a); frag.appendChild(buildCard(a, { variant: 'row', idx: i })); });
+    list.appendChild(frag);
     syncBookmarkUI();
     renderMood();
     document.dispatchEvent(new CustomEvent('nf:feed-rendered'));
@@ -533,7 +550,7 @@
       const data = await getJSON(url);
       state.hasMore = !!data.has_more;
       if (data.articles?.length) appendFeed(data.articles);
-      btn.disabled = false; btn.textContent = 'Discover More';
+      btn.disabled = false; btn.textContent = 'Load more stories';
       btn.classList.toggle('d-none', !state.hasMore);
     } catch {
       state.page -= 1;

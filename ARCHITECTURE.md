@@ -17,7 +17,7 @@ Most news apps are thin wrappers around a paid news API. NewsFlash X set itself 
 ```mermaid
 flowchart LR
   subgraph Browser
-    UI[Glassmorphic UI<br/>core · analyze · coverage · ask · commute · saved]
+    UI[UI<br/>core · analyze · coverage · ask · commute · saved]
     LS[(LocalStorage<br/>24 h AI cache · saved stories)]
     SW[Service worker<br/>offline shell]
   end
@@ -116,7 +116,7 @@ flowchart LR
 - **`/story/<id>/<slug>`** (`services/story.py`) is a server-rendered page for one story group: summary, the coverage lens, the numbers check as a table, word choice, and every outlet's report in the order they came out. It reads completely **without JavaScript** (a browser test turns JS off), so link previews, search engines and slow phones all get the content; JS only adds Share and Analyze.
 - **Ids survive regrouping.** The id is a 10-character hash of an article URL, and **every** article in a group answers to its own id. A group's lead article changes as more outlets report, so a link shared at 9 am still opens at 6 pm.
 - **No dead links without a database.** A story lives as long as the feeds carry it. When an id is gone, the slug in the link ("india-canada-sign-48-billion-trade-pact") is matched against today's headlines: 60%+ of its words → a redirect to the same event's current page; otherwise a page that offers a search for those words (`/?q=` now works as a shareable search link). Phase 4's archive will make links permanent.
-- **Preview image per story** (`services/story_image.py`): 1200×630, drawn with Pillow in about 10 ms (60 ms for the first, which loads the font): the headline at the largest size that fits four lines, badges for what NewsFlash found ("Deaths: 11 vs 14", "Only Indian outlets", "First: Mint") and the outlets. The gradient is drawn once at 120×63 and scaled up; the brand script's pixel-by-pixel loop would have cost about a second per request. Inter (SIL Open Font License) is bundled so images look the same on every server. Cached in memory and for a day at the CDN; the URL carries the outlet count, so a preview refreshes when more outlets join.
+- **Preview image per story** (`services/story_image.py`): 1200×630, drawn with Pillow in about 10 ms (60 ms for the first, which loads the font): the headline at the largest size that fits four lines, badges for what NewsFlash found ("Deaths: 11 vs 14", "Only Indian outlets", "First: Mint") and the outlets. It uses the site's colours and draws the coverage bar under the headline. Inter (SIL Open Font License) is bundled so images look the same on every server. Cached in memory and for a day at the CDN; the URL carries the outlet count, so a preview refreshes when more outlets join.
 - **Safety:** feed text is escaped by Jinja, and links pass a `safe_url` filter, so a `javascript:` URL in a feed becomes `#` (tested). Ids must be 10 hex characters before any lookup.
 - **Share button** (`share.js`): the phone's share sheet, else copy to clipboard, in the story pop-up and on the page.
 
@@ -187,7 +187,17 @@ The project uses three different approaches, and the choice for each is the poin
 - Blur is used only on fixed surfaces; cards are solid.
 - Transitions animate `transform` and `opacity` only.
 - `content-visibility: auto` skips off-screen cards, and skeleton shimmers move with `transform`.
-- Images are lazy and async, with per-outlet gradient placeholders. Image-less cards fetch an `og:image` only when they scroll into view, 3 at a time.
+- Images are lazy and async; a card with no photo is laid out as text, with no placeholder. Image-less cards fetch an `og:image` only when they scroll into view, 3 at a time.
+
+### Visual design: the coverage bar
+
+The first design used the common AI-app look: indigo-to-violet gradients, glass panels, rounded cards and emoji badges. It looked like many other apps and said nothing about what this one does. The redesign makes **the coverage bar** the one memorable element and keeps everything else quiet:
+
+- **The bar.** Each story shows one segment per outlet: saffron for Indian outlets, left of a notch, and sea blue for international ones, right of it. A dashed gap marks a blindspot. So "only Indian papers covered this" can be seen from across the room, and it is the feature no other news app has. The same mark is the logo, the app icon and the share image.
+- **Type.** Anek Latin (narrowed, for headlines) and Mukta (for text). Both are by Ek Type, a Mumbai foundry, and both families also cover Indian scripts, which keeps the door open for Hindi or Bengali.
+- **Layout.** A news front page, not a grid of identical cards: one lead story, two secondary ones, then a dense list with small thumbnails. A story without a photo is set as type instead of getting a placeholder.
+- **Colour.** Ink and cool paper. Saffron and sea blue appear only in the bar. Rose appears only for figures that don't match, and green only for constructive news. Each colour means one thing.
+- **Checks.** axe in light and dark mode caught several labels that faded text with `opacity`; they now use a muted colour that passes contrast.
 
 ## 4. Testing
 

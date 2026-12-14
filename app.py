@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from flask import Flask, jsonify, make_response, redirect, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from services import archive, extract, features, follow, glossary, llm, news, og, quiz, story
+from services import archive, extract, features, follow, glossary, lens, llm, news, og, quiz, story
 from services.demo_data import DEMO_ARTICLES
 from services.mood import score_article, summarize_mood
 
@@ -389,7 +389,7 @@ def manifest():
         "name": "NewsFlash X", "short_name": "NewsFlash",
         "description": "Free world and India news: compare coverage, check numbers, ask with on-device AI.",
         "start_url": "/", "scope": "/", "display": "standalone",
-        "background_color": "#f8fafc", "theme_color": "#6366f1",
+        "background_color": "#f5f7fa", "theme_color": "#12203a",
         "icons": [
             {"src": asset("img/icon-192.png"), "sizes": "192x192", "type": "image/png"},
             {"src": asset("img/icon-512.png"), "sizes": "512x512", "type": "image/png"},
@@ -429,6 +429,12 @@ def _ist(iso):
 def _safe_url(url):
     """Only web links in href/src: a feed can't slip in a javascript: URL."""
     return url if isinstance(url, str) and re.match(r"^https?://", url, re.I) else "#"
+
+
+@app.template_filter('origin')
+def _origin(source_name):
+    """'india', 'world' or None: colours each report like the coverage bar."""
+    return lens.origin(source_name)
 
 
 STORY_CACHE = "public, max-age=300, s-maxage=900, stale-while-revalidate=3600"

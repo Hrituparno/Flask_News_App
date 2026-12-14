@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{% block meta_description %}NewsFlash X: free international news with a 360° bias check, a Constructive filter and hands-free audio briefings.{% endblock %}">
-  <meta name="theme-color" content="#6366f1">
+  <meta name="theme-color" content="#12203a">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="48x48" href="{{ asset('img/favicon-48.png') }}">
   <link rel="apple-touch-icon" href="{{ asset('img/apple-touch-icon.png') }}">
@@ -23,7 +23,10 @@
   {% block head_extra %}{% endblock %}
   <title>{% block title %}NewsFlash X | Global News Engine{% endblock %}</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Anek Latin (headlines, narrowed) and Mukta (text): both by Ek Type, an Indian type foundry. -->
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,500..800&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{{ asset('style.css') }}">
   <script>
@@ -38,7 +41,10 @@
   <nav class="navbar glass sticky-top">
     <div class="container">
       <a class="navbar-brand fw-bold" href="{{ url_for('home') }}" data-category="top">
-        <span class="news-logo">📰 NewsFlash</span>
+        <span class="news-logo"><svg class="logo-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+            <rect x="2" y="9" width="5" height="10" rx="1.5" class="lm-in"/><rect x="9" y="5" width="5" height="18" rx="1.5" class="lm-in"/>
+            <rect x="16" y="11" width="1.6" height="6" rx=".8" class="lm-notch"/><rect x="20" y="7" width="5" height="14" rx="1.5" class="lm-world"/>
+          </svg>NewsFlash</span>
       </a>
 
       <div class="d-flex align-items-center gap-2 gap-md-3">

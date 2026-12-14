@@ -26,7 +26,7 @@ def test_keyboard_opens_story_analyze_and_escape_closes(make_page):
 def test_numbers_check_flags_conflicting_death_tolls(make_page):
     page = make_page().go()
     chip = page.locator(".chip-figures").first
-    assert "Figures conflict" in chip.inner_text()
+    assert "Figures differ" in chip.inner_text()
     chip.click()
     page.wait_for_selector("#coverageSection .numbers-check")
     text = page.locator(".numbers-check").inner_text()

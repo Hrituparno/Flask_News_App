@@ -10,6 +10,9 @@ site works on today's real news. It checks what a user would notice:
      and every result really contains that word: the relevance check that
      would have caught the "RBI" matching "Serbia" bug
   4. search for nonsense returns nothing
+  5. today's Current Affairs quiz has questions whose answers are in their headlines
+  6. a story page renders with its own preview image
+  7. the news archive was updated within the last 75 minutes (if configured)
 
 Standard library only, so CI needs no install step.
 
@@ -28,6 +31,7 @@ import urllib.parse
 import urllib.request
 
 BUDGET = 8.0          # seconds: the app's own per-request budget
+MIN_QUIZ = 5          # a real news day gives 10; fewer means the quiz builder is starving
 MIN_SECTIONS_OK = 0.8
 MIN_FEEDS_OK = 0.75    # one or two dead publisher feeds is a warning, not an outage  # share of sections that must serve live (non-demo) articles
 
@@ -155,7 +159,8 @@ def run(base):
                 f"HTTP {status}, {len(results)} results, {secs:.1f}s")
         r.check("search within time budget", secs < BUDGET, f"{secs:.1f}s")
         # world (GDELT) results match on full text, so only feed results are judged here
-        feed_results = [a for a in results if a.get("via") != "gdelt"]
+        # (archive results match on stemmed full text, like GDELT: judged by their own tests)
+        feed_results = [a for a in results if a.get("via") != "gdelt" and not a.get("archived")]
         off_topic = [a.get("title", "")[:70] for a in feed_results if not mentions(a, word)]
         r.check("search results are relevant", not off_topic,
                 f"{len(off_topic)} of {len(feed_results)} off topic: {off_topic[:3]}" if off_topic else
@@ -168,6 +173,30 @@ def run(base):
         data = {}
     r.check("nonsense search returns nothing", status == 200 and not data.get("articles"),
             f"HTTP {status}, {len(data.get('articles') or [])} results")
+
+    status, secs, body = fetch(base, "/api/quiz")
+    try:
+        qs = json.loads(body).get("questions") or []
+    except ValueError:
+        qs = []
+    sound = [q for q in qs if len(q.get("options") or []) == 4 and q.get("answer") in (q.get("headline") or "")]
+    r.check("quiz has checked questions", status == 200 and len(qs) >= MIN_QUIZ and len(sound) == len(qs),
+            f"HTTP {status}, {len(qs)} questions, {len(sound)} with the answer in the headline")
+
+    lead = next((a for a in top_articles if a.get("sid")), None)
+    if r.check("stories carry share ids", bool(lead), "top story has a sid" if lead else "no sid"):
+        status, secs, body = fetch(base, f"/story/{lead['sid']}/{lead.get('slug') or 'story'}")
+        image = re.search(r'property="og:image" content="https?://[^"/]+(/story/[^"]+/image\.png[^"]*)"', body)
+        r.check("story page renders", status == 200 and bool(image), f"HTTP {status}, {secs:.1f}s")
+        if image:
+            status, secs, body = fetch(base, image.group(1).replace("&amp;", "&"))
+            r.check("story preview image", status == 200 and body[1:4] == "PNG", f"HTTP {status}, {secs:.1f}s")
+
+    arch = info.get("archive")
+    if arch is not None:
+        mins = arch.get("minutes_since_snapshot")
+        r.check("archive updated in the last 75 min", mins is not None and mins <= 75,
+                f"{mins} min ago, {arch.get('groups')} stories" if mins is not None else str(arch))
     return r
 
 

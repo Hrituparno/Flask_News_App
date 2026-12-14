@@ -147,3 +147,16 @@ def share_description(story, outlets=None):
         parts.append("Only international outlets covered this India story.")
     parts.append("Compare how each outlet reported it on NewsFlash X.")
     return " ".join(parts)
+
+
+def worth_a_timeline(events):
+    """Show "How this developed" when there's a development: a changed figure,
+    or reports spread over 3+ hours (a story that kept being reported)."""
+    if any(e["kind"] == "figure" for e in events):
+        return True
+    times = sorted(e["at"] for e in events if e.get("at"))
+    if len(times) < 3:
+        return False
+    from datetime import datetime
+    first, last = (datetime.fromisoformat(t.replace("Z", "+00:00")) for t in (times[0], times[-1]))
+    return (last - first).total_seconds() >= 3 * 3600

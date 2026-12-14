@@ -38,7 +38,7 @@ MIN_LEAD_SECONDS = 10 * 60
 
 # Words that make a story about India: the country, its big cities and states,
 # and institutions that only appear in Indian news.
-_INDIA_WORDS = """
+_INDIA_WORDS = r"""
 India|Indian(?!\s+Ocean)|Indians|Delhi|Mumbai|Bengaluru|Bangalore|Kolkata|Chennai|Hyderabad|Pune|Ahmedabad
 |Lucknow|Jaipur|Kashmir|Punjab|Kerala|Tamil Nadu|Karnataka|Maharashtra|Gujarat|Bihar|Uttar Pradesh
 |West Bengal|Assam|Manipur|Odisha|Telangana|Andhra Pradesh|Rajasthan|Madhya Pradesh|Haryana|Goa

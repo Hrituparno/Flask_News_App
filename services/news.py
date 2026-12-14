@@ -334,9 +334,9 @@ def _fetch_tracked(url, source):
     return items
 
 
-def fetch_all_feeds():
+def fetch_all_feeds(budget=FETCH_BUDGET):
     feeds = {url: (src, url) for _, fl in SECTIONS.values() for src, url in fl}
-    return fetch_many(list(feeds.values()))
+    return fetch_many(list(feeds.values()), budget=budget)
 
 
 def feeds_report():

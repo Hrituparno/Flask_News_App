@@ -302,7 +302,7 @@
     btn.type = 'button';
     btn.id = 'semOffer';
     btn.className = 'btn btn-sm btn-glass sem-offer';
-    btn.textContent = `✨ Search “${keyword}” by meaning`;
+    btn.textContent = `Search “${keyword}” by meaning`;
     btn.addEventListener('click', () => openPanel(keyword));
     note?.parentElement?.appendChild(btn);
   }

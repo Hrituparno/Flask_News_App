@@ -136,7 +136,7 @@ def test_empty_blindspots_is_not_demo_mode(monkeypatch):
 
 def test_blindspots_is_in_the_nav(blindspot_feeds):
     html = webapp.app.test_client().get("/?category=blindspots").get_data(as_text=True)
-    assert 'data-category="blindspots"' in html and "🔦 Blindspots" in html
+    assert 'data-category="blindspots"' in html and "gap-glyph" in html and "Blindspots</a>" in html
 
 
 def test_corpus_carries_lens_fields():

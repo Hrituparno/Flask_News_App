@@ -36,7 +36,7 @@ def test_numbers_check_flags_conflicting_death_tolls(make_page):
 def test_blindspots_page_shows_one_sided_story_with_its_lens(make_page):
     page = make_page().go("/?category=blindspots")
     assert "one side" in page.locator("#feedNote").inner_text()
-    assert page.locator(".category-link.active").inner_text().strip() == "🔦 Blindspots"
+    assert page.locator(".category-link.active").inner_text().strip() == "Blindspots"
     chip = page.locator(".chip-lens").first
     assert "Only Indian outlets" in chip.inner_text()
     assert page.locator(".news-card").count() == 1          # the two-sided stories are not here

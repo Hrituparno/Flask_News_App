@@ -24,7 +24,7 @@
     {% if story.publishedAt %} · {{ story.publishedAt|ist }}{% endif %}
   </p>
   {% if archived %}
-  <p class="story-archived" role="note">📚 From the archive: this story has left today's feeds{% if last_seen %} (last reported {{ last_seen|ist }}){% endif %}. NewsFlash keeps 30 days.</p>
+  <p class="story-archived" role="note">From the archive: this story has left today's feeds{% if last_seen %} (last reported {{ last_seen|ist }}){% endif %}. NewsFlash keeps 30 days.</p>
   {% endif %}
   <h1 id="storyTitle" class="story-title">{{ story.title }}</h1>
   {% if summary %}<p class="story-dek">{{ summary }}</p>{% endif %}
@@ -34,15 +34,15 @@
   {% endif %}
 
   <div class="story-actions">
-    <button type="button" class="btn btn-premium" data-share hidden>🔗 Share</button>
-    <button type="button" class="btn btn-ai" data-story-analyze hidden>🔍 Analyze this story</button>
+    <button type="button" class="btn btn-premium" data-share hidden>Share</button>
+    <button type="button" class="btn btn-ai" data-story-analyze hidden>Analyze this story</button>
     <a class="btn btn-glass" href="{{ story.url|safe_url }}" target="_blank" rel="noopener noreferrer">Read at {{ story.source.name }}</a>
   </div>
   <p id="shareNote" class="story-share-note" role="status" aria-live="polite"></p>
 
   {% if lens %}
   <section class="story-section" aria-labelledby="lensTitle">
-    <h2 id="lensTitle">🔦 Coverage lens</h2>
+    <h2 id="lensTitle">Coverage lens</h2>
     <div class="lens-box">
       <div class="lens-groups">
         <div class="lens-group"><span class="lens-label">Indian outlets</span>{% for n in lens.india %}<span>{{ n }}</span>{% else %}<em>none</em>{% endfor %}</div>
@@ -67,7 +67,7 @@
 
   {% if numbers %}
   <section class="story-section" aria-labelledby="numTitle">
-    <h2 id="numTitle">🔢 Numbers check</h2>
+    <h2 id="numTitle">Numbers check</h2>
     <p class="story-section-note">
       {% if numbers.status == 'conflict' %}<strong>The outlets' figures don't match.</strong>
       {% elif numbers.status == 'varies' %}The figures vary between outlets, often because they were updated at different times.
@@ -88,7 +88,7 @@
 
   {% if word_choice %}
   <section class="story-section" aria-labelledby="wordTitle">
-    <h2 id="wordTitle">🗣️ Word choice</h2>
+    <h2 id="wordTitle">Word choice</h2>
     <ul class="story-words">
       {% for g in word_choice %}
       <li><strong>{{ g.label }}:</strong>
@@ -100,7 +100,7 @@
 
   {% if timeline %}
   <section class="story-section" aria-labelledby="devTitle">
-    <h2 id="devTitle">🕒 How this developed</h2>
+    <h2 id="devTitle">How this developed</h2>
     <ol class="story-timeline">
       {% for e in timeline %}
       <li class="tl-{{ e.kind }}">

@@ -551,6 +551,18 @@ def api_follow_check():
     return jsonify({"stories": follow.check(follows, news.fetch_all_feeds(), archived=archived)})
 
 
+@app.route('/api/archive/snapshot', methods=['POST'])
+def archive_snapshot():
+    """Run a snapshot here on Vercel, where every feed answers. Called by the
+    signed GitHub Action (scripts/snapshot.py --via); anyone else gets 403."""
+    if not archive.signature_ok(request.headers.get("X-Snapshot-Time"), request.headers.get("X-Snapshot-Signature")):
+        return jsonify({"ok": False, "error": "forbidden"}), 403
+    result = archive.run_snapshot(budget=20.0)
+    resp = jsonify(result)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, (200 if result.get("ok") else 502)
+
+
 @app.route('/api/status')
 def status():
     # ?check=1 fetches every feed first (each is cached for 15 min), so the

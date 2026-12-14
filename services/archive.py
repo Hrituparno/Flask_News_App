@@ -177,6 +177,51 @@ def snapshot(conn, stories, now=None):
             "figure_changes": len(figure_rows), "seconds": round(time.time() - started, 2)}
 
 
+# ====================================================================== triggering
+# The snapshot runs on Vercel, not on GitHub's servers: The Guardian and The
+# Indian Express answer GitHub's (Azure) addresses with 403. GitHub Actions only
+# rings the bell, with a signature both sides can make from DATABASE_URL:
+#   key = HMAC(DATABASE_URL, "newsflash-snapshot-v1")   (a key for this one purpose)
+#   signature = HMAC(key, timestamp)
+# The database address is never sent, and a signature is good for 5 minutes.
+SIGNATURE_MAX_AGE = 300
+
+
+def _signing_key():
+    import hmac
+    return hmac.new(os.environ["DATABASE_URL"].encode(), b"newsflash-snapshot-v1", hashlib.sha256).digest()
+
+
+def sign(timestamp):
+    import hmac
+    return hmac.new(_signing_key(), str(int(timestamp)).encode(), hashlib.sha256).hexdigest()
+
+
+def signature_ok(timestamp, signature, now=None):
+    import hmac
+    try:
+        ts = int(timestamp)
+    except (TypeError, ValueError):
+        return False
+    if not enabled() or abs((now or time.time()) - ts) > SIGNATURE_MAX_AGE:
+        return False
+    return hmac.compare_digest(sign(ts), str(signature or ""))
+
+
+def run_snapshot(budget=30.0, limit=5000):
+    """Fetch every feed, group, save. Shared by the Vercel endpoint and scripts/snapshot.py."""
+    from . import news
+    stories = news._finalize(news.fetch_all_feeds(budget=budget), interleave=False, limit=limit)
+    feeds = news.feeds_report()
+    if not stories:
+        return {"ok": False, "error": "no stories from the feeds", "feeds_ok": f"{feeds['ok']}/{feeds['checked']}"}
+    sources = {m["source"]["name"] for st in stories for m in [st] + list(st.get("coverage") or [])}
+    with connect(timeout=10) as conn:
+        result = snapshot(conn, stories)
+    return {"ok": True, **result, "outlets": len(sources), "feeds_ok": f"{feeds['ok']}/{feeds['checked']}",
+            "failing": [f"{f['source']}: {f['error']}"[:160] for f in feeds["failing"]]}
+
+
 # ====================================================================== reading
 _GROUP_SQL = """
 SELECT g.id, g.title, g.lead_url, g.first_seen, g.last_seen, g.sources, g.lens, g.compare, g.first_report

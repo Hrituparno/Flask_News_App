@@ -195,3 +195,36 @@ def test_site_works_when_the_archive_is_down(client, monkeypatch):
     r = client.get("/story/0123456789/serbia-factory-blast")
     assert r.status_code == 404                                       # the normal not-found page, quickly
     assert client.get("/api/status").get_json()["archive"] == {"error": "unreachable"}
+
+
+# ------------------------------------------------------------------ snapshot runs on the site, signed
+def test_signatures(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:secret@host/db")
+    now = 1_800_000_000
+    sig = archive.sign(now)
+    assert archive.signature_ok(now, sig, now=now + 10)
+    assert not archive.signature_ok(now, sig, now=now + archive.SIGNATURE_MAX_AGE + 1)   # expired
+    assert not archive.signature_ok(now + 1, sig, now=now)                               # other timestamp
+    assert not archive.signature_ok(now, "0" * 64, now=now) and not archive.signature_ok("x", sig, now=now)
+    assert "secret" not in sig
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:other@host/db")
+    assert not archive.signature_ok(now, sig, now=now)                                   # another database's key
+
+
+def test_snapshot_endpoint_needs_a_signature_and_saves(db, client, monkeypatch):
+    monkeypatch.setattr(news, "fetch_all_feeds", lambda budget=None: [dict(a) for a in (bbc(), aj())])
+    assert client.post("/api/archive/snapshot").status_code == 403
+    ts = int(time.time())
+    r = client.post("/api/archive/snapshot", headers={"X-Snapshot-Time": str(ts), "X-Snapshot-Signature": archive.sign(ts)})
+    data = r.get_json()
+    assert r.status_code == 200 and data["ok"] and data["groups"] == 1 and data["outlets"] == 2
+    assert r.headers["Cache-Control"] == "no-store"
+
+
+def test_script_falls_back_to_running_here(db, monkeypatch, capsys):
+    import json as _json
+    import scripts.snapshot as script
+    monkeypatch.setattr(news, "fetch_all_feeds", lambda budget=None: [dict(a) for a in (bbc(), aj())])
+    assert script.main(["snapshot.py", "--via", "http://127.0.0.1:9"]) == 0      # nothing listens there
+    out = _json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["ok"] and out["ran_on"] == "github"

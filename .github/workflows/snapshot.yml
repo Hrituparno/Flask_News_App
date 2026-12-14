@@ -1,7 +1,8 @@
 name: News archive snapshot
 
-# Every 30 minutes: fetch every feed, group stories, save them to the Neon
-# archive (services/archive.py). Safe to run twice; keeps 30 days.
+# Every 30 minutes: ask the site to save a snapshot of every feed to the Neon
+# archive (services/archive.py). It runs on Vercel because The Guardian and The
+# Indian Express block GitHub's servers; if the site can't, it runs here.
 on:
   schedule:
     - cron: "7,37 * * * *"     # off the hour: GitHub delays jobs scheduled at :00
@@ -32,4 +33,5 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GDELT_ENABLED: "0"
-        run: python scripts/snapshot.py
+          SITE_URL: ${{ vars.SMOKE_URL || 'https://flask-news-app.vercel.app' }}
+        run: python scripts/snapshot.py --via "$SITE_URL"

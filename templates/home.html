@@ -33,18 +33,18 @@
     <div class="feed-controls">
       <div id="moodGauge" class="mood-gauge" hidden>
         <div class="mood-top">
-          <span class="mood-title">Global Mood</span>
-          <span class="mood-index">50</span>
+          <span class="mood-title">Mood</span>
           <span class="mood-label">Balanced</span>
+          <span class="mood-index visually-hidden">50</span>
         </div>
-        <div class="mood-track"><span class="mood-needle"></span></div>
+        <div class="mood-track" aria-hidden="true"><i class="mood-c"></i><i class="mood-n"></i><i class="mood-h"></i><span class="mood-needle" hidden></span></div>
         <div class="mood-detail"></div>
       </div>
 
       <label class="constructive-switch" title="Hide doomscroll stories and lift breakthroughs, science and solutions">
         <input type="checkbox" id="constructiveToggle">
         <span class="switch-track"><span class="switch-thumb"></span></span>
-        <span class="switch-text">🌱 Constructive<small id="filterNote" hidden></small></span>
+        <span class="switch-text">Constructive only<small id="filterNote" hidden></small></span>
       </label>
 
       <button class="btn btn-sm btn-glass" type="button" data-commute="top">🎧 Listen</button>
@@ -60,10 +60,10 @@
   </div>
 
   <div id="hero-section"></div>
-  <div class="row g-4 mb-5" id="news-grid"></div>
+  <div class="feed-grid" id="news-grid"></div>
 
   <div class="load-more-container mb-5">
-    <button id="load-more-btn" class="btn btn-premium px-5 py-3 d-none" type="button">Discover More</button>
+    <button id="load-more-btn" class="btn btn-glass d-none" type="button">Load more stories</button>
   </div>
 </div>
 

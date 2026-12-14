@@ -120,8 +120,9 @@
     <h2 id="howTitle">{% if members|length > 1 %}How each outlet reported it{% else %}The report{% endif %}</h2>
     <ol class="story-reports">
       {% for m in members %}
-      <li>
-        <p class="story-report-meta"><strong>{{ m.source }}</strong>{% if m.publishedAt %} · {{ m.publishedAt|ist }}{% endif %}</p>
+      {% set side = m.source|origin %}
+      <li{% if side == 'india' %} class="is-in"{% elif side is none %} class="is-other"{% endif %}>
+        <p class="story-report-meta"><strong>{{ m.source }}</strong>{% if m.publishedAt %} <time>{{ m.publishedAt|ist }}</time>{% endif %}</p>
         <a class="story-report-title" href="{{ m.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ m.title }}</a>
         {% if m.description %}<p class="story-report-desc">{{ m.description }}</p>{% endif %}
       </li>

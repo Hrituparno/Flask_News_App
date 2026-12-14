@@ -53,7 +53,7 @@ Add a free `GROQ_API_KEY` and the AI takes over. The same engine then becomes it
   2. **Server memory:** each feed URL is cached for 15 minutes and AI results are kept on the warm instance.
   3. **Browser LocalStorage:** analyses and chats expire after 24 hours, and old entries are cleared on every visit.
 - **One AI call per analysis.** A single JSON prompt returns the summary, clickbait rating, tone, the other side and missing context together.
-- **Smooth scrolling (aiming for 60fps).** Blur is used only on the navbar, modal and player. Animations move elements rather than repaint them. Off-screen cards are skipped until you scroll to them (`content-visibility`). Images lazy-load, with gradient placeholders tinted per source.
+- **Smooth scrolling (aiming for 60fps).** Blur is used only on the navbar, modal and player. Animations move elements rather than repaint them. Off-screen cards are skipped until you scroll to them (`content-visibility`). Images lazy-load; a story without a photo is set as type instead of getting a placeholder.
 - **Free AI quota.** Groq's free plan for `gpt-oss-120b` is 30 requests/min, 1,000/day, 8K tokens/min and 200K tokens/day. Each analysis sends at most ~6,000 characters of article text and asks for low reasoning effort, so it uses roughly 3K tokens, which works out to about 60 fresh analyses a day before Gemini takes over. Cached repeats are free. Override the model with `GROQ_MODEL`.
 - **Rate limit.** 20 AI requests per minute per visitor (adjust with `AI_RATE_LIMIT_PER_MIN`) protects your free quota.
 
@@ -103,7 +103,7 @@ services/llm.py         Groq → Gemini provider chain with deadline-aware timeo
 services/features.py    One-call analyzer, Ask the Article, offline fallbacks
 services/extract.py     Full-text extraction (trafilatura) with SSRF protection
 services/http.py        Shared pooled HTTP session + request deadline helper
-templates/, static/     Glassmorphic UI (core, analyze, ask, commute, coverage, semantic, follow JS)
+templates/, static/     UI (core, analyze, ask, commute, coverage, semantic, follow JS)
 static/js/semantic*.js  On-device embedding search (Transformers.js); maths unit-tested in Node
 tests/                  pytest suite with fixture RSS feeds
 scripts/smoke_check.py  Live check of a deployed site (stdlib only)

@@ -2,8 +2,9 @@
 
 Drawn with Pillow in about 50 ms: the headline, who covered it, and what
 NewsFlash found (figures that don't match, a one-sided story, who was first).
-The gradient background is drawn once per process, small and scaled up, rather
-than pixel by pixel. Images are cached here and at Vercel's CDN.
+It uses the site's look: ink background, the coverage bar (saffron for Indian
+outlets, sea blue for international) and plain coloured notes instead of pills.
+Images are cached here and at Vercel's CDN.
 """
 import io
 import os
@@ -17,11 +18,11 @@ PAD = 72
 FONT_DIR = os.path.join(os.path.dirname(__file__), "..", "assets", "fonts")
 BOLD = os.path.join(FONT_DIR, "Inter-Bold.otf")
 REGULAR = os.path.join(FONT_DIR, "Inter-Regular.otf")
-INK = (30, 27, 75)            # deep indigo
-INDIGO, VIOLET = (79, 70, 229), (124, 58, 237)
-WHITE, SOFT = (255, 255, 255), (224, 231, 255)
-BADGE = {"conflict": ((254, 243, 199), (146, 64, 14)), "lens": ((204, 251, 241), (17, 94, 89)),
-         "first": ((237, 233, 254), (76, 29, 149)), "plain": ((255, 255, 255), INK)}
+INK = (18, 32, 58)             # the site's ink, #12203a
+SAFFRON, SEA = (235, 154, 69), (108, 176, 230)   # dark-theme tones: bright on ink
+ROSE, GREY = (242, 120, 142), (154, 166, 184)
+WHITE, SOFT = (255, 255, 255), (195, 205, 220)
+BADGE = {"conflict": ROSE, "lens": WHITE, "first": SOFT, "plain": WHITE}   # the dot and text colour of each note
 
 _fonts = {}
 _background = None
@@ -39,19 +40,40 @@ def font(path, size):
 def background():
     global _background
     if _background is None:
-        small = Image.new("RGB", (120, 63))
-        px = small.load()
-        for y in range(63):
-            for x in range(120):
-                t = x / 120 * 0.55 + y / 63 * 0.45
-                px[x, y] = tuple(round(a + (b - a) * t) for a, b in zip(INK, INDIGO))
-        img = small.resize((W, H), Image.BILINEAR).convert("RGBA")
-        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        g = ImageDraw.Draw(glow)
-        g.ellipse((820, -220, 1420, 360), fill=(*VIOLET, 70))
-        g.ellipse((-200, 480, 300, 900), fill=(255, 255, 255, 14))
-        _background = Image.alpha_composite(img, glow).convert("RGB")
+        _background = Image.new("RGB", (W, H), INK)
     return _background.copy()
+
+
+def logo(d, x, y, scale=1.0):
+    """The bar mark: two saffron bars, the notch, a sea-blue bar (as in the site header; the notch is lighter on ink)."""
+    bars = ((0, 10, 7, 30, SAFFRON), (10, 4, 17, 36, SAFFRON), (20, 12, 22, 28, GREY), (25, 8, 32, 32, SEA))
+    for x0, y0, x1, y1, c in bars:
+        d.rounded_rectangle((x + x0 * scale, y + y0 * scale, x + x1 * scale, y + y1 * scale), radius=2 * scale, fill=c)
+
+
+def coverage_bar(d, x, y, story):
+    """Indian outlets left of the notch, international right; returns where it ends."""
+    lens = story.get("lens") or {}
+    india, world = len(lens.get("india") or []), len(lens.get("world") or [])
+    if not india and not world:
+        india, world = 0, 0
+        other = max(1, story.get("sources_count") or 1)
+    else:
+        other = 0
+    seg_w, seg_h, gap = 30, 16, 5
+    for _ in range(min(india, 8)):
+        d.rounded_rectangle((x, y, x + seg_w, y + seg_h), radius=3, fill=SAFFRON)
+        x += seg_w + gap
+    if india or world:
+        d.rounded_rectangle((x + 2, y - 7, x + 7, y + seg_h + 7), radius=2, fill=SOFT)
+        x += 14
+    for _ in range(min(world, 8)):
+        d.rounded_rectangle((x, y, x + seg_w, y + seg_h), radius=3, fill=SEA)
+        x += seg_w + gap
+    for _ in range(min(other, 8)):
+        d.rounded_rectangle((x, y, x + seg_w, y + seg_h), radius=3, fill=GREY)
+        x += seg_w + gap
+    return x
 
 
 def wrap(draw, text, fnt, width, max_lines):
@@ -111,7 +133,7 @@ def outlets_line(story):
     n = len(names)
     if n == 1:
         return f"Reported by {names[0]}"
-    shown = " · ".join(names[:3])
+    shown = ", ".join(names[:3])
     return f"{n} outlets: {shown}" + (f" +{n - 3}" if n > 3 else "")
 
 
@@ -124,36 +146,34 @@ def render(story):
     d = ImageDraw.Draw(img)
 
     # Brand row
-    d.rounded_rectangle((PAD, 56, PAD + 52, 108), radius=14, fill=WHITE)
-    nb = font(BOLD, 34)
-    box = d.textbbox((0, 0), "N", font=nb)
-    d.text((PAD + 26 - (box[2] - box[0]) / 2 - box[0], 82 - (box[3] - box[1]) / 2 - box[1]), "N", font=nb, fill=INDIGO)
-    d.text((PAD + 68, 62), "NewsFlash X", font=font(BOLD, 34), fill=WHITE)
+    logo(d, PAD, 58, scale=1.45)
+    d.text((PAD + 64, 60), "NewsFlash", font=font(BOLD, 36), fill=WHITE)
     when = _date(story.get("publishedAt"))
     if when:
         f = font(REGULAR, 26)
-        d.text((W - PAD - d.textlength(when, font=f), 70), when, font=f, fill=SOFT)
+        d.text((W - PAD - d.textlength(when, font=f), 68), when, font=f, fill=SOFT)
 
     # Headline
     hfont, lines = fit_headline(d, story["title"], W - 2 * PAD)
-    line_h = int(hfont.size * 1.18)
+    line_h = int(hfont.size * 1.16)
     y = 150
     for line in lines:
         d.text((PAD, y), line, font=hfont, fill=WHITE)
         y += line_h
 
-    # Badges, then who covered it
-    bfont = font(BOLD, 24)
-    x, by = PAD, H - 150
+    # What NewsFlash found: coloured notes, then the coverage bar and who covered it
+    bfont = font(BOLD, 26)
+    x, by = PAD, H - 152
     for kind, text in badges(story):
-        bg, fg = BADGE[kind]
+        colour = BADGE[kind]
         tw = d.textlength(text, font=bfont)
-        if x + tw + 36 > W - PAD:
+        if x + tw + 24 > W - PAD:
             break
-        d.rounded_rectangle((x, by, x + tw + 36, by + 46), radius=23, fill=bg)
-        d.text((x + 18, by + 9), text, font=bfont, fill=fg)
-        x += tw + 50
-    d.text((PAD, H - 82), outlets_line(story), font=font(REGULAR, 28), fill=SOFT)
+        d.ellipse((x, by + 10, x + 14, by + 24), fill=colour)
+        d.text((x + 24, by), text, font=bfont, fill=colour)
+        x += tw + 64
+    bx = coverage_bar(d, PAD, H - 78, story)
+    d.text((bx + 14, H - 88), outlets_line(story), font=font(REGULAR, 28), fill=SOFT)
 
     buf = io.BytesIO()
     img.save(buf, "PNG")

@@ -12,7 +12,7 @@ site works on today's real news. It checks what a user would notice:
   4. search for nonsense returns nothing
   5. today's Current Affairs quiz has questions whose answers are in their headlines
   6. a story page renders with its own preview image
-  7. the news archive was updated within the last 75 minutes (if configured)
+  7. the news archive was updated within the last 24 hours (if configured)
 
 Standard library only, so CI needs no install step.
 
@@ -33,6 +33,9 @@ import urllib.request
 BUDGET = 8.0          # seconds: the app's own per-request budget
 MIN_QUIZ = 5          # a real news day gives 10; fewer means the quiz builder is starving
 MIN_SECTIONS_OK = 0.8
+# Visitors top the archive up hourly and GitHub's schedule runs every 3 to 20
+# hours, so a day without any snapshot means it has really stopped.
+ARCHIVE_MAX_AGE_MIN = 24 * 60
 MIN_FEEDS_OK = 0.75    # one or two dead publisher feeds is a warning, not an outage  # share of sections that must serve live (non-demo) articles
 
 STOP = set("""a an and are as at be but by for from has have how in into is it its
@@ -195,7 +198,7 @@ def run(base):
     arch = info.get("archive")
     if arch is not None:
         mins = arch.get("minutes_since_snapshot")
-        r.check("archive updated in the last 75 min", mins is not None and mins <= 75,
+        r.check("archive updated in the last 24 hours", mins is not None and mins <= ARCHIVE_MAX_AGE_MIN,
                 f"{mins} min ago, {arch.get('groups')} stories" if mins is not None else str(arch))
     return r
 

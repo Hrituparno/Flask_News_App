@@ -228,3 +228,41 @@ def test_script_falls_back_to_running_here(db, monkeypatch, capsys):
     assert script.main(["snapshot.py", "--via", "http://127.0.0.1:9"]) == 0      # nothing listens there
     out = _json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert out["ok"] and out["ran_on"] == "github"
+
+
+# ------------------------------------------------------- visitors top it up
+def test_refresh_runs_only_when_stale_and_only_once(db, client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(news, "fetch_all_feeds", lambda budget=None: calls.append(1) or [dict(a) for a in (bbc(), aj())])
+    first = client.post("/api/archive/refresh").get_json()        # empty archive: stale
+    assert first["ran"] is True and first["ok"] is True and len(calls) == 1
+    again = client.post("/api/archive/refresh").get_json()
+    assert again == {"ran": False, "reason": "fresh"} and len(calls) == 1   # answered from memory
+    archive.reset_for_tests()                                      # a new server instance
+    fresh = archive.refresh_if_stale()
+    assert fresh["ran"] is False and fresh["reason"] == "fresh" and len(calls) == 1
+
+
+def test_refresh_after_an_hour(db, monkeypatch):
+    monkeypatch.setattr(news, "fetch_all_feeds", lambda budget=None: [dict(a) for a in (bbc(), aj())])
+    snap(db, [bbc()], datetime.now(timezone.utc) - timedelta(minutes=90))
+    assert archive.refresh_if_stale()["ran"] is True
+    assert db.execute("SELECT count(*) FROM snapshots").fetchone()[0] == 2
+
+
+def test_refresh_backs_off_while_another_request_holds_the_lock(db, monkeypatch):
+    monkeypatch.setattr(news, "fetch_all_feeds", lambda budget=None: pytest.fail("must not fetch"))
+    other = archive.connect(URL)
+    other.execute("SELECT pg_advisory_lock(%s)", (archive._REFRESH_LOCK_KEY,))
+    try:
+        assert archive.refresh_if_stale() == {"ran": False, "reason": "busy"}
+    finally:
+        other.close()
+
+
+def test_refresh_never_breaks_the_site(monkeypatch, client):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+    archive.reset_for_tests()
+    body = client.post("/api/archive/refresh")
+    assert body.status_code == 200 and body.get_json()["reason"] == "error"
+    archive.reset_for_tests()

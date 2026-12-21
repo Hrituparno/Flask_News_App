@@ -616,6 +616,19 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }
 
+  // Keep the 30-day archive topped up: once per visit, after everything has
+  // loaded, ask the server to snapshot the feeds if the archive is over an hour
+  // old. The server does it at most once an hour; nobody waits on the answer.
+  window.addEventListener('load', () => {
+    try {
+      if (sessionStorage.getItem('nf-archive-tick')) return;
+      sessionStorage.setItem('nf-archive-tick', '1');
+    } catch (_) { /* private mode: still fine to ask once */ }
+    setTimeout(() => {
+      fetch('/api/archive/refresh', { method: 'POST', keepalive: true }).catch(() => {});
+    }, 3000);
+  });
+
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
     if (!navigator.onLine) document.body.classList.add('is-offline');

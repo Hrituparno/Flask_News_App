@@ -569,6 +569,14 @@ def archive_snapshot():
     return resp, (200 if result.get("ok") else 502)
 
 
+@app.route('/api/archive/refresh', methods=['POST'])
+def archive_refresh():
+    """Browsers call this after the page loads; it snapshots at most once an hour."""
+    resp = jsonify(archive.refresh_if_stale())
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.route('/api/status')
 def status():
     # ?check=1 fetches every feed first (each is cached for 15 min), so the

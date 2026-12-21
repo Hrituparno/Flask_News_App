@@ -222,6 +222,45 @@ def run_snapshot(budget=30.0, limit=5000):
             "failing": [f"{f['source']}: {f['error']}"[:160] for f in feeds["failing"]]}
 
 
+# Visitors top up the archive. GitHub's free scheduler runs the snapshot Action
+# every 3 to 20 hours rather than every 30 minutes, so after the page loads, the
+# browser asks for a snapshot (/api/archive/refresh). Nobody waits on it, and it
+# does work at most once an hour however many people ask: stale data is checked
+# first, then a Postgres advisory lock lets one request through.
+REFRESH_AFTER_MIN = 60
+_REFRESH_LOCK_KEY = 0x6E66_7871        # any fixed number; "nfxq"
+_fresh_until = 0.0                      # in-process: no database query while we know it's fresh
+
+
+def refresh_if_stale(max_age_min=REFRESH_AFTER_MIN, budget=20.0, now=None):
+    global _fresh_until
+    now = now or time.time()
+    if not enabled():
+        return {"ran": False, "reason": "disabled"}
+    if now < _fresh_until:
+        return {"ran": False, "reason": "fresh"}
+    try:
+        with connect(timeout=5) as conn:
+            if not conn.execute("SELECT pg_try_advisory_lock(%s)", (_REFRESH_LOCK_KEY,)).fetchone()[0]:
+                _fresh_until = now + 120          # someone else is taking it right now
+                return {"ran": False, "reason": "busy"}
+            try:
+                last = conn.execute("SELECT max(taken_at) FROM snapshots").fetchone()[0]
+                age_min = (datetime.now(timezone.utc) - last).total_seconds() / 60 if last else None
+                if age_min is not None and age_min < max_age_min:
+                    _fresh_until = now + (max_age_min - age_min) * 60
+                    return {"ran": False, "reason": "fresh", "minutes_since_snapshot": round(age_min)}
+                result = run_snapshot(budget=budget)
+                if result.get("ok"):
+                    _fresh_until = now + max_age_min * 60
+                return {"ran": True, **result}
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(%s)", (_REFRESH_LOCK_KEY,))
+    except Exception as exc:                  # the archive must never break the site
+        _fresh_until = now + 300
+        return {"ran": False, "reason": "error", "error": type(exc).__name__}
+
+
 # ====================================================================== reading
 _GROUP_SQL = """
 SELECT g.id, g.title, g.lead_url, g.first_seen, g.last_seen, g.sources, g.lens, g.compare, g.first_report
@@ -352,8 +391,9 @@ def status():
 
 
 def reset_for_tests():
-    global _conn, _down_until
+    global _conn, _down_until, _fresh_until
     _down_until = 0.0
+    _fresh_until = 0.0
     if _conn is not None and not _conn.closed:
         _conn.close()
     _conn = None

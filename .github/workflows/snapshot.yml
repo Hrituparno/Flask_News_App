@@ -1,6 +1,7 @@
 name: News archive snapshot
 
-# Every 30 minutes: ask the site to save a snapshot of every feed to the Neon
+# Scheduled every 30 minutes (GitHub runs it every few hours; visitors top it up
+# in between via /api/archive/refresh): ask the site to save a snapshot of every feed to the Neon
 # archive (services/archive.py). It runs on Vercel because The Guardian and The
 # Indian Express block GitHub's servers; if the site can't, it runs here.
 on:
@@ -20,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip

@@ -124,6 +124,7 @@ def test_follow_across_days_sees_reports_that_joined_later(db):
 
 def test_status(db):
     snap(db, [bbc(), aj()], datetime.now(timezone.utc))
+    db.execute("ANALYZE")                  # totals are Postgres's estimates, kept fresh by autovacuum
     st = archive.status()
     assert st["groups"] == 1 and st["articles"] == 2 and st["minutes_since_snapshot"] == 0
 
@@ -185,6 +186,7 @@ def test_follow_across_days(db, client):
 
 def test_status_reports_the_archive(db, client):
     snap(db, [bbc()], datetime.now(timezone.utc))
+    db.execute("ANALYZE")
     st = client.get("/api/status").get_json()["archive"]
     assert st["groups"] == 1 and st["minutes_since_snapshot"] == 0
 
@@ -266,3 +268,31 @@ def test_refresh_never_breaks_the_site(monkeypatch, client):
     body = client.post("/api/archive/refresh")
     assert body.status_code == 200 and body.get_json()["reason"] == "error"
     archive.reset_for_tests()
+
+
+# ------------------------------------------------- the database waking up
+def slow_connect(monkeypatch, seconds):
+    real = archive.connect
+    monkeypatch.setattr(archive, "connect", lambda url=None, timeout=5: time.sleep(seconds) or real(url, timeout))
+
+
+def test_status_waits_out_a_waking_database(db, monkeypatch):
+    snap(db, [bbc()], datetime.now(timezone.utc))
+    archive.reset_for_tests()
+    slow_connect(monkeypatch, 2.0)                    # longer than a reader may wait
+    st = archive.status()
+    assert st is not None and st["minutes_since_snapshot"] == 0
+
+
+def test_a_slow_read_only_pauses_the_archive_briefly(db, monkeypatch):
+    snap(db, [bbc()], T0)
+    sid = archive.story_id(bbc()["url"])
+    archive.reset_for_tests()
+    slow_connect(monkeypatch, 2.0)
+    t = time.time()
+    assert archive.find_story(sid) is None            # the reader doesn't wait for the wake-up
+    assert time.time() - t < archive.READ_BUDGET + 0.5
+    assert archive._down_until - time.time() <= archive.SLOW_COOLDOWN
+    time.sleep(1.0)                                    # the connection finishes opening meanwhile
+    archive._down_until = 0.0                          # ...and the short pause has passed
+    assert archive.find_story(sid) is not None

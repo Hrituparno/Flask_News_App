@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 READ_BUDGET = 1.5          # seconds a page may wait for the archive
 RETENTION_DAYS = 30
 COOLDOWN = 60              # seconds to skip the archive after a failure
+SLOW_COOLDOWN = 10         # after a timeout: Neon was waking up, and is awake a moment later
+STATUS_BUDGET = 6.0        # /api/status is for monitoring, so it may wait out a wake-up
 MAX_SEARCH = 20
 
 _pool = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="archive")
@@ -60,8 +62,13 @@ def _connection():
         return _conn
 
 
-def _read(fn, *args):
-    """Run fn(conn, *args) within READ_BUDGET; None on any failure or timeout."""
+def _read(fn, *args, budget=READ_BUDGET):
+    """Run fn(conn, *args) within `budget` seconds; None on any failure or timeout.
+
+    Neon's free tier sleeps after 5 idle minutes and takes about half a second to
+    wake, so the first read after a quiet spell can time out. A timeout only pauses
+    the archive briefly (the connection carries on opening in the background); a
+    real error pauses it for a minute."""
     global _down_until
     if not enabled() or time.time() < _down_until:
         return None
@@ -72,7 +79,11 @@ def _read(fn, *args):
             return fn(conn, *args)
 
     try:
-        return _pool.submit(job).result(timeout=READ_BUDGET)
+        return _pool.submit(job).result(timeout=budget)
+    except concurrent.futures.TimeoutError:
+        _down_until = time.time() + SLOW_COOLDOWN
+        log.warning("archive read skipped (slower than %.1fs; database probably waking up)", budget)
+        return None
     except Exception as e:   # noqa: BLE001 - the archive must never break a page
         _down_until = time.time() + COOLDOWN
         log.warning("archive read skipped (%s: %s)", type(e).__name__, str(e)[:120])
@@ -381,13 +392,19 @@ def follow_members(urls):
 
 
 def status():
+    """Cheap on purpose: it's what monitoring hits after the database has slept.
+    Totals are Postgres's own estimates (no table scans), refreshed as it vacuums."""
     def q(conn):
-        row = conn.execute("""SELECT (SELECT max(taken_at) FROM snapshots), (SELECT count(*) FROM story_groups),
-                                     (SELECT count(*) FROM articles), (SELECT min(first_seen) FROM articles)""").fetchone()
-        last, groups, articles, oldest = row
+        row = conn.execute("""
+            SELECT (SELECT max(taken_at) FROM snapshots),
+                   (SELECT min(taken_at) FROM snapshots WHERE taken_at > now() - %s * interval '1 day'),
+                   (SELECT GREATEST(reltuples, 0)::bigint FROM pg_class WHERE oid = 'story_groups'::regclass),
+                   (SELECT GREATEST(reltuples, 0)::bigint FROM pg_class WHERE oid = 'articles'::regclass)""",
+                           (RETENTION_DAYS,)).fetchone()
+        last, oldest, groups, articles = row
         return {"last_snapshot": _iso(last), "groups": groups, "articles": articles, "since": _iso(oldest),
                 "minutes_since_snapshot": round((datetime.now(timezone.utc) - last).total_seconds() / 60) if last else None}
-    return _read(q)
+    return _read(q, budget=STATUS_BUDGET)
 
 
 def reset_for_tests():

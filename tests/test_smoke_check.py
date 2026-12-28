@@ -103,6 +103,17 @@ def test_probe_word_and_matching():
     assert not smoke_check.mentions({"title": "Blast in Serbia", "coverage": []}, "rbi")
 
 
+@pytest.mark.parametrize("word, title, same", [
+    ("affected", "How loneliness affects us", True),        # two endings of one word, as the search matches them
+    ("announces", "Carney announced a deal", True),
+    ("policies", "A new policy on trade", True),
+    ("affected", "Affection for old trains", False),
+    ("minister", "Mining rules change", False),
+])
+def test_matching_accepts_other_forms_of_the_word(word, title, same):
+    assert smoke_check.mentions({"title": title, "coverage": []}, word) is same
+
+
 def test_main_exit_codes(monkeypatch):
     assert smoke_check.main(["smoke_check.py"]) == 2
     monkeypatch.setattr(smoke_check, "fetch", lambda base, path, timeout=None: (0, 1.0, "down"))

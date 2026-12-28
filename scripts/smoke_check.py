@@ -85,9 +85,21 @@ def story_text(article):
     return " ".join(p or "" for p in parts)
 
 
+# Endings the site's search ignores, so "affected" also finds "affects".
+ENDINGS = {"", "e", "s", "d", "es", "ed", "ing", "y", "ies"}
+
+
+def same_word(a, b):
+    """The same word, or two forms of it that differ only in their ending."""
+    if a == b:
+        return True
+    root = len(os.path.commonprefix([a, b]))
+    return root >= 4 and a[root:] in ENDINGS and b[root:] in ENDINGS
+
+
 def mentions(article, word):
-    """Whole-word (or simple plural/suffix) match anywhere in the story card."""
-    return any(w == word or (w.startswith(word) and len(w) - len(word) <= 3) or
+    """Whole-word match, in any form of the word, anywhere in the story card."""
+    return any(same_word(w, word) or (w.startswith(word) and len(w) - len(word) <= 3) or
                (word.startswith(w) and len(word) - len(w) <= 3 and len(w) >= 4)
                for w in words(story_text(article)))
 
